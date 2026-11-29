@@ -81,9 +81,11 @@ export function toEntry(
   newId: () => string,
 ): Entry {
   const oneTime = v.frequency === 'one-time';
-  // Keep the stored anchor day (e.g. 31) unless the user picked a different due date.
+  // Keep the stored anchor day (e.g. 31) unless the user picked a different due date. A weekly
+  // entry's stored day means nothing for a month-based rhythm (it's just the day it started), so
+  // a weekly bill takes its day from the due date shown.
   const anchorDay =
-    original && original.nextDueDate === v.nextDueDate
+    original && original.nextDueDate === v.nextDueDate && original.frequency !== 'weekly'
       ? original.anchorDay
       : parseISO(v.nextDueDate).d;
   const notes = v.notes.trim();

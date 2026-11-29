@@ -86,6 +86,19 @@ describe('validateForm', () => {
 });
 
 describe('toEntry', () => {
+  it('takes the monthly day from the due date when a weekly bill becomes monthly', () => {
+    // Weekly since 5.10. (so its stored day is the 5th), shown as due 9.11.; only the frequency changes.
+    const weekly: Entry = { ...existing, frequency: 'weekly', nextDueDate: '2026-11-09', anchorDay: 5 };
+    const monthly = toEntry({ ...fromEntry(weekly), frequency: 'monthly' }, weekly, NOW, newId);
+    expect(monthly).toMatchObject({ nextDueDate: '2026-11-09', anchorDay: 9 });
+  });
+
+  it('keeps a month-based day when only the frequency changes between month-based ones', () => {
+    // Monthly on the 31st, shown as due 30.11.: as quarterly it still lands on the 31st.
+    const quarterly = toEntry({ ...fromEntry(existing), frequency: 'quarterly' }, existing, NOW, newId);
+    expect(quarterly).toMatchObject({ nextDueDate: '2026-11-30', anchorDay: 31 });
+  });
+
   it('creates a new entry with cents, a trimmed name and an anchor day', () => {
     const e = toEntry(form({ name: ' Rent ', amount: '1 234,5', nextDueDate: '2026-12-31' }), undefined, NOW, newId);
     expect(e).toMatchObject({
