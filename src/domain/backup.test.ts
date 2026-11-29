@@ -76,6 +76,24 @@ describe('createBackup / parseBackup', () => {
   });
 });
 
+describe('skipped ranges in backups', () => {
+  it('keeps them through a backup and restore', () => {
+    const withGap = entry({ skipped: [{ from: '2026-11-11', to: '2026-12-20' }] });
+    const result = parseBackup(JSON.stringify(createBackup({ entries: [withGap], categories: DEFAULT_CATEGORIES }, 'NOW')));
+    expect(result).toMatchObject({ ok: true, data: { entries: [withGap] } });
+  });
+
+  it('rejects broken ranges and drops anything extra in them', () => {
+    const bad = (skipped: unknown) =>
+      parseBackup(JSON.stringify(createBackup({ entries: [entry({ skipped } as Partial<Entry>)], categories: DEFAULT_CATEGORIES }, 'NOW')));
+    expect(bad('soon')).toMatchObject({ ok: false, error: expect.stringContaining('skipped') });
+    expect(bad([{ from: '2026-12-20', to: '2026-11-11' }])).toMatchObject({ ok: false });
+    expect(bad([{ from: '2026-11-11', to: 'later' }])).toMatchObject({ ok: false });
+    const extra = bad([{ from: '2026-11-11', to: '2026-12-20', note: 'x' }]);
+    expect(extra.ok && extra.data.entries[0].skipped).toEqual([{ from: '2026-11-11', to: '2026-12-20' }]);
+  });
+});
+
 describe('toCSV', () => {
   const name = (id: string) => (id === 'housing' ? 'Housing' : 'Other');
 

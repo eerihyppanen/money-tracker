@@ -12,6 +12,7 @@ import {
   monthlyEquivalent,
   nextPayment,
   entryCharges,
+  recordSkipped,
   occurrencesInRange,
   rollForward,
   upcoming,
@@ -250,7 +251,7 @@ describe('monthSummary', () => {
   const paused = entry({ id: 'paused', active: false, amountCents: 5000, nextDueDate: '2026-11-05' });
 
   it('sums what actually lands in the month, sorted by date', () => {
-    const s = monthSummary([salary, rent, gym, insurance, repair, paused], 2026, 11, TODAY);
+    const s = monthSummary([salary, rent, gym, insurance, repair, paused], 2026, 11);
     expect(s.charges.map((c) => `${c.entry.id}@${c.date}`)).toEqual([
       'rent@2026-11-01',
       'gym@2026-11-02',
@@ -267,8 +268,8 @@ describe('monthSummary', () => {
   });
 
   it('includes a yearly charge only in its month', () => {
-    expect(monthSummary([insurance], 2027, 2, TODAY).expenseCents).toBe(0);
-    expect(monthSummary([insurance], 2027, 3, TODAY).expenseCents).toBe(24000);
+    expect(monthSummary([insurance], 2027, 2).expenseCents).toBe(0);
+    expect(monthSummary([insurance], 2027, 3).expenseCents).toBe(24000);
   });
 });
 
@@ -429,8 +430,8 @@ describe('ending before the next charge', () => {
   const cancelled = entry({ nextDueDate: '2026-12-01', startDate: '2026-01-01', endDate: '2026-11-30' });
 
   it('keeps the last charge and drops the ones after the end date', () => {
-    expect(monthSummary([cancelled], 2026, 11, TODAY).charges.map((c) => c.date)).toEqual(['2026-11-01']);
-    expect(monthSummary([cancelled], 2026, 12, TODAY).charges).toEqual([]);
+    expect(monthSummary([cancelled], 2026, 11).charges.map((c) => c.date)).toEqual(['2026-11-01']);
+    expect(monthSummary([cancelled], 2026, 12).charges).toEqual([]);
   });
 
   it('has no next payment', () => {
@@ -467,11 +468,11 @@ describe('ending before the next charge', () => {
 });
 
 describe('nextPayment agrees with the calendar', () => {
-  it('agrees there is nothing left when the due date set is after the end date', () => {
-    // Billed on the 20th, next due date set to 20.12., ends 30.11.: 20.11. isn't a payment
-    // (the next one was said to be 20.12.), and 20.12. is after the end, so nothing is left.
-    const endsSoon = entry({ nextDueDate: '2026-12-20', startDate: '2026-01-01', endDate: '2026-11-30' });
-    expect(monthSummary([endsSoon], 2026, 11, TODAY).charges).toEqual([]);
+  it('agrees there is nothing left when the due date saved is after the end date', () => {
+    // Billed on the 20th, saved on 11.11. with the next due date 20.12., ends 30.11.: 20.11. isn't a
+    // payment (the next one was said to be 20.12.), and 20.12. is after the end: nothing is left.
+    const endsSoon = recordSkipped(entry({ nextDueDate: '2026-12-20', startDate: '2026-01-01', endDate: '2026-11-30' }), TODAY);
+    expect(monthSummary([endsSoon], 2026, 11).charges).toEqual([]);
     expect(nextPayment(endsSoon, TODAY)).toBeNull();
   });
 
@@ -486,8 +487,9 @@ describe('nextPayment agrees with the calendar', () => {
       for (const nextDueDate of stored)
         for (const startDate of starts)
           for (const endDate of ends) {
-            const e = entry({ frequency, nextDueDate, startDate, endDate });
-            const calendar = entryCharges(e, today, '2030-12-31', today)[0]?.date ?? null;
+            // As saved through the app, so skipped ranges are covered too.
+            const e = recordSkipped(entry({ frequency, nextDueDate, startDate, endDate }), today);
+            const calendar = entryCharges(e, today, '2030-12-31')[0]?.date ?? null;
             expect(nextPayment(e, today), JSON.stringify({ frequency, nextDueDate, startDate, endDate })).toBe(calendar);
             checked++;
           }
@@ -495,29 +497,51 @@ describe('nextPayment agrees with the calendar', () => {
   });
 });
 
-describe('no charge between today and the due date you set', () => {
-  // Added on 11.11., paid on the 20th, but the next due date was set to 20.12.
-  const later = entry({ nextDueDate: '2026-12-20', startDate: '2026-11-01' });
+describe('payments left out by a due date set further ahead', () => {
+  // A bill on the 20th, saved on 11.11. with its next due date set to 20.12.
+  const later = recordSkipped(entry({ nextDueDate: '2026-12-20', startDate: '2026-11-01' }), TODAY);
 
-  it('leaves out 20.11., which the due date says does not happen', () => {
-    expect(monthSummary([later], 2026, 11, TODAY).charges).toEqual([]);
-    expect(monthSummary([later], 2026, 12, TODAY).charges.map((c) => c.date)).toEqual(['2026-12-20']);
+  it('records the gap when saved', () => {
+    expect(later.skipped).toEqual([{ from: '2026-11-11', to: '2026-12-20' }]);
+    // A due date that is simply the next regular payment records nothing.
+    expect(recordSkipped(entry({ nextDueDate: '2026-11-20' }), TODAY).skipped).toBeUndefined();
+  });
+
+  it('leaves out 20.11. now and on every later day', () => {
+    for (const today of [TODAY, '2026-11-20', '2026-11-21', '2026-11-25', '2027-01-15']) {
+      expect(monthSummary([later], 2026, 11).charges, today).toEqual([]);
+      expect(monthProgress([later], today, 2026, 11).spentSoFarCents, today).toBe(0);
+    }
+    expect(monthSummary([later], 2026, 12).charges.map((c) => c.date)).toEqual(['2026-12-20']);
     expect(upcoming([later], TODAY, 45).map((c) => c.date)).toEqual(['2026-12-20']);
-    expect(monthProgress([later], TODAY).stillDueCents).toBe(0);
     expect(nextPayment(later, TODAY)).toBe('2026-12-20');
   });
 
-  it('keeps charges before today, so a bill added mid-month still counts this month', () => {
-    // Added on 25.11. with the next due date 20.12.: 20.11. has been paid already.
-    expect(monthSummary([later], 2026, 11, '2026-11-25').charges.map((c) => c.date)).toEqual(['2026-11-20']);
-    expect(monthProgress([later], '2026-11-25').spentSoFarCents).toBe(1000);
+  it('keeps the history before the save', () => {
+    const longRunning = recordSkipped(entry({ nextDueDate: '2026-12-20', startDate: '2026-01-01' }), TODAY);
+    expect(monthSummary([longRunning], 2026, 10).charges.map((c) => c.date)).toEqual(['2026-10-20']);
+    expect(monthSummary([longRunning], 2026, 11).charges).toEqual([]);
+  });
+
+  it('keeps a bill added mid-month counting this month', () => {
+    // Saved on 25.11. with the next due date 20.12.: 20.11. has been paid already.
+    const added = recordSkipped(entry({ nextDueDate: '2026-12-20', startDate: '2026-11-01' }), '2026-11-25');
+    expect(added.skipped).toBeUndefined();
+    expect(monthSummary([added], 2026, 11).charges.map((c) => c.date)).toEqual(['2026-11-20']);
+  });
+
+  it('decides the future part again on a later save, keeping the settled past', () => {
+    // Saved again on 15.11. with the due date moved back to 20.11.: November's charge is back.
+    const moved = recordSkipped({ ...later, nextDueDate: '2026-11-20' }, '2026-11-15');
+    expect(moved.skipped).toEqual([{ from: '2026-11-11', to: '2026-11-15' }]);
+    expect(monthSummary([moved], 2026, 11).charges.map((c) => c.date)).toEqual(['2026-11-20']);
   });
 
   it('works for weekly entries too', () => {
-    const weekly = entry({ frequency: 'weekly', nextDueDate: '2026-11-20', startDate: '2026-11-01' });
-    expect(monthSummary([weekly], 2026, 11, TODAY).charges.map((c) => c.date)).toEqual([
-      '2026-11-06', // before today: history
-      '2026-11-20', // 13.11. is between today and the due date: left out
+    const weekly = recordSkipped(entry({ frequency: 'weekly', nextDueDate: '2026-11-20', startDate: '2026-11-01' }), TODAY);
+    expect(monthSummary([weekly], 2026, 11).charges.map((c) => c.date)).toEqual([
+      '2026-11-06', // before the save: history
+      '2026-11-20', // 13.11. was left out by the due date
       '2026-11-27',
     ]);
   });

@@ -104,7 +104,7 @@ export function rollForward(entry: Entry, today: ISODate): Entry {
 /**
  * The dates an entry's rhythm lands on between `from` and `to`, inclusive, counted both ways
  * from its due date, within its start and end dates. Paused entries have none. This is the raw
- * rhythm: for what is actually charged, use `entryCharges`, which also knows about today.
+ * rhythm: for what is actually charged, use `entryCharges`, which also leaves out skipped ranges.
  */
 export function occurrencesInRange(entry: Entry, from: ISODate, to: ISODate): Charge[] {
   if (!entry.active) return [];
@@ -126,22 +126,39 @@ export function occurrencesInRange(entry: Entry, from: ISODate, to: ISODate): Ch
   return charges;
 }
 
-/**
- * What an entry actually charges between `from` and `to`: its rhythm, except dates from today up
- * to (not including) its next due date. The next due date is the next payment, so nothing lands
- * before it; e.g. a bill added on 11.11. with its next due date set to 20.12. has no 20.11.
- * charge. Dates before today stay: they are the history, so a bill added mid-month still counts
- * in this month.
- */
-export function entryCharges(entry: Entry, from: ISODate, to: ISODate, today: ISODate): Charge[] {
-  const charges = occurrencesInRange(entry, from, to);
-  if (entry.frequency === 'one-time') return charges;
-  return charges.filter(({ date }) => date < today || date >= entry.nextDueDate);
+/** Whether `date` falls in one of the entry's recorded skipped ranges. */
+function isSkipped(entry: Entry, date: ISODate): boolean {
+  return entry.skipped?.some((r) => date >= r.from && date < r.to) ?? false;
 }
 
-function chargesInRange(entries: Entry[], from: ISODate, to: ISODate, today: ISODate): Charge[] {
+/** What an entry actually charges between `from` and `to`: its rhythm minus its skipped ranges. */
+export function entryCharges(entry: Entry, from: ISODate, to: ISODate): Charge[] {
+  const charges = occurrencesInRange(entry, from, to);
+  if (entry.frequency === 'one-time') return charges;
+  return charges.filter(({ date }) => !isSkipped(entry, date));
+}
+
+/**
+ * Call when an entry is saved on `today`. The due date is the next payment, so rhythm dates from
+ * today up to it are not charged; e.g. a bill on the 20th saved on 11.11. with its due date set to
+ * 20.12. has no 20.11. charge. That gap is recorded, so it stays out on every later day as well
+ * (rather than turning into a "paid" charge once its date has passed). Gaps recorded by earlier
+ * saves keep only their part before today: that history is settled, the rest is decided again.
+ */
+export function recordSkipped(entry: Entry, today: ISODate): Entry {
+  const { skipped: earlier = [], ...rest } = entry;
+  if (entry.frequency === 'one-time') return rest;
+  const kept = earlier.map((r) => ({ from: r.from, to: minDate(r.to, today) })).filter((r) => r.from < r.to);
+  const leftOut =
+    entry.nextDueDate > today &&
+    occurrencesInRange({ ...rest, active: true }, today, addDays(entry.nextDueDate, -1)).length > 0;
+  const skipped = leftOut ? [...kept, { from: today, to: entry.nextDueDate }] : kept;
+  return skipped.length > 0 ? { ...rest, skipped } : rest;
+}
+
+function chargesInRange(entries: Entry[], from: ISODate, to: ISODate): Charge[] {
   return entries
-    .flatMap((e) => entryCharges(e, from, to, today))
+    .flatMap((e) => entryCharges(e, from, to))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
@@ -165,9 +182,9 @@ export interface MonthSummary extends Totals {
   charges: Charge[];
 }
 
-/** What actually lands in the given calendar month (month is 1–12), as seen on `today`. */
-export function monthSummary(entries: Entry[], year: number, month: number, today: ISODate): MonthSummary {
-  const charges = chargesInRange(entries, firstOfMonth(year, month), lastOfMonth(year, month), today);
+/** What actually lands in the given calendar month (month is 1–12). */
+export function monthSummary(entries: Entry[], year: number, month: number): MonthSummary {
+  const charges = chargesInRange(entries, firstOfMonth(year, month), lastOfMonth(year, month));
   return {
     charges,
     ...totalsOf(charges.map((c) => ({ type: c.entry.type, cents: c.entry.amountCents }))),
@@ -193,7 +210,7 @@ export function averageMonth(entries: Entry[], today: ISODate): Totals {
 
 /** Charges from today up to and including `days` days ahead, in date order. */
 export function upcoming(entries: Entry[], today: ISODate, days = 30): Charge[] {
-  return chargesInRange(entries, today, addDays(today, days), today);
+  return chargesInRange(entries, today, addDays(today, days));
 }
 
 export interface CategoryTotal {
@@ -235,7 +252,7 @@ export function monthProgress(
   year = Number(today.slice(0, 4)),
   month = Number(today.slice(5, 7)),
 ): MonthProgress {
-  const summary = monthSummary(entries, year, month, today);
+  const summary = monthSummary(entries, year, month);
   let spentSoFarCents = 0;
   let receivedSoFarCents = 0;
   for (const { entry, date } of summary.charges) {
@@ -276,9 +293,9 @@ export function expensesByCategory(charges: Charge[]): { categoryId: string; cen
 export function nextPayment(entry: Entry, today: ISODate): ISODate | null {
   if (entry.frequency === 'one-time') return entry.nextDueDate;
   // Exactly the calendar's rule (entryCharges): the first occurrence on or after today and the
-  // start date, never before a due date that is still ahead, and none after the end date.
-  let from = maxDate(today, entry.startDate);
-  if (entry.nextDueDate >= today) from = maxDate(from, entry.nextDueDate);
-  const next = occurrence(entry, firstIndexOnOrAfter(entry, from));
+  // start date that isn't in a skipped range, and none after the end date.
+  let k = firstIndexOnOrAfter(entry, maxDate(today, entry.startDate));
+  while (isSkipped(entry, occurrence(entry, k))) k++;
+  const next = occurrence(entry, k);
   return entry.endDate !== undefined && next > entry.endDate ? null : next;
 }

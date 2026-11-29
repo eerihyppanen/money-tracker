@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { todayISO } from '../domain/dates';
-import { rollForward } from '../domain/schedule';
+import { recordSkipped, rollForward } from '../domain/schedule';
 import { OTHER_CATEGORY_ID, type Category, type Entry } from '../domain/types';
 import { DataContext, type Change, type DataContextValue } from './dataContext';
 import { repository } from './index';
@@ -150,6 +150,10 @@ export function DataProvider({ children, onWrite }: { children: ReactNode; onWri
       return { tab, stored, ...rest };
     };
     const numbered = (pending: Promise<number>) => pending.then((change) => ({ change }));
+    const saved = (entry: Entry) => {
+      const today = todayISO();
+      return recordSkipped(rollForward(entry, today), today);
+    };
     /** Like `write`, for an Undo that storage refuses (null) when something changed since. */
     const writeIfLatest = async (store: () => Promise<number | null>): Promise<Change | null> => {
       const tab = beginWrite();
@@ -176,7 +180,9 @@ export function DataProvider({ children, onWrite }: { children: ReactNode; onWri
       isLatestWrite: (change) => change.tab === writeCount.current && change.stored >= newestStored.current,
       saveEntry: (entry) =>
         write(() =>
-          numbered(repository.putEntry(rollForward({ ...entry, updatedAt: new Date().toISOString() }, todayISO()))),
+          // A due date set further ahead than the next regular payment records the payments it
+          // leaves out, so they stay out later too (see recordSkipped).
+          numbered(repository.putEntry(saved({ ...entry, updatedAt: new Date().toISOString() }))),
         ),
       deleteEntry: (id) => write(() => repository.deleteEntry(id)),
       deleteEntries: (ids) => write(() => repository.deleteEntries(ids)),

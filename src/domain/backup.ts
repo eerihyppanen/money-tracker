@@ -38,6 +38,9 @@ type Raw = Record<string, unknown>;
 const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isText = (v: unknown): v is string => typeof v === 'string';
 const isNonEmpty = (v: unknown): v is string => isText(v) && v.trim() !== '';
+/** A list of date ranges, each with a valid `from` before its `to`. */
+const isRangeList = (v: unknown) =>
+  Array.isArray(v) && v.every((r) => isObject(r) && isValidISO(r.from) && isValidISO(r.to) && r.from < r.to);
 
 /** Field checks for one entry; returns the first broken field name, or null. */
 function brokenEntryField(e: Raw): string | null {
@@ -54,6 +57,7 @@ function brokenEntryField(e: Raw): string | null {
     ['endDate', e.endDate === undefined || isValidISO(e.endDate)],
     ['active', typeof e.active === 'boolean'],
     ['notes', e.notes === undefined || isText(e.notes)],
+    ['skipped', e.skipped === undefined || isRangeList(e.skipped)],
     ['createdAt', isText(e.createdAt)],
     ['updatedAt', isText(e.updatedAt)],
   ];
@@ -78,6 +82,7 @@ function cleanEntry(e: Raw): Entry {
   };
   if (e.endDate !== undefined) entry.endDate = e.endDate as string;
   if (e.notes !== undefined) entry.notes = e.notes as string;
+  if (e.skipped !== undefined) entry.skipped = (e.skipped as Raw[]).map((r) => ({ from: r.from as string, to: r.to as string }));
   return entry;
 }
 
