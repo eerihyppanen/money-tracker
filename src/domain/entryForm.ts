@@ -89,8 +89,12 @@ export function toEntry(
       ? original.anchorDay
       : parseISO(v.nextDueDate).d;
   const notes = v.notes.trim();
+  // Not on the form, but part of the entry: payments earlier saves left out stay left out.
+  // (Saving then updates them; see recordSkipped.)
+  const kept = original?.skipped ? { skipped: original.skipped } : {};
 
   return {
+    ...kept,
     id: original?.id ?? newId(),
     name: v.name.trim(),
     amountCents: parseAmount(v.amount) ?? 0,

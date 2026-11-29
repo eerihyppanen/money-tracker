@@ -86,6 +86,13 @@ describe('validateForm', () => {
 });
 
 describe('toEntry', () => {
+  it('keeps the payments an earlier save left out', () => {
+    const withGap: Entry = { ...existing, skipped: [{ from: '2026-11-11', to: '2026-12-20' }] };
+    const renamed = toEntry({ ...fromEntry(withGap), name: 'Flat' }, withGap, NOW, newId);
+    expect(renamed.skipped).toEqual([{ from: '2026-11-11', to: '2026-12-20' }]);
+    expect(toEntry(fromEntry(existing), existing, NOW, newId)).not.toHaveProperty('skipped');
+  });
+
   it('takes the monthly day from the due date when a weekly bill becomes monthly', () => {
     // Weekly since 5.10. (so its stored day is the 5th), shown as due 9.11.; only the frequency changes.
     const weekly: Entry = { ...existing, frequency: 'weekly', nextDueDate: '2026-11-09', anchorDay: 5 };

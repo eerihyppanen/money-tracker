@@ -275,6 +275,20 @@ describe('months', () => {
     cleanup();
     await openApp('#/month?m=2026-12');
     expect(text(screen.getByRole('region', { name: 'Payments' }))).toContain('Sun 20.12.');
+
+    // Still on 25.11., rename it: an ordinary edit must keep 20.11. left out.
+    cleanup();
+    const editor = await openApp('#/list');
+    await editor.click(await screen.findByText('Gym'));
+    const name = await screen.findByLabelText('Name');
+    await editor.clear(name);
+    await editor.type(name, 'Gym membership');
+    await editor.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByText('Gym membership');
+
+    cleanup();
+    await openApp('#/month');
+    expect(screen.getByText('Nothing lands in November.')).toBeInTheDocument();
   });
 
   it('shows a yearly bill only in its own month', async () => {
