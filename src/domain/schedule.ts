@@ -101,7 +101,11 @@ export function rollForward(entry: Entry, today: ISODate): Entry {
   return next === entry.nextDueDate ? entry : { ...entry, nextDueDate: next };
 }
 
-/** All charges of one entry between `from` and `to`, inclusive. Paused entries have none. */
+/**
+ * The dates an entry's rhythm lands on between `from` and `to`, inclusive, counted both ways
+ * from its due date, within its start and end dates. Paused entries have none. This is the raw
+ * rhythm: for what is actually charged, use `entryCharges`, which also knows about today.
+ */
 export function occurrencesInRange(entry: Entry, from: ISODate, to: ISODate): Charge[] {
   if (!entry.active) return [];
   const lower = maxDate(from, entry.startDate);
@@ -122,9 +126,22 @@ export function occurrencesInRange(entry: Entry, from: ISODate, to: ISODate): Ch
   return charges;
 }
 
-function chargesInRange(entries: Entry[], from: ISODate, to: ISODate): Charge[] {
+/**
+ * What an entry actually charges between `from` and `to`: its rhythm, except dates from today up
+ * to (not including) its next due date. The next due date is the next payment, so nothing lands
+ * before it; e.g. a bill added on 11.11. with its next due date set to 20.12. has no 20.11.
+ * charge. Dates before today stay: they are the history, so a bill added mid-month still counts
+ * in this month.
+ */
+export function entryCharges(entry: Entry, from: ISODate, to: ISODate, today: ISODate): Charge[] {
+  const charges = occurrencesInRange(entry, from, to);
+  if (entry.frequency === 'one-time') return charges;
+  return charges.filter(({ date }) => date < today || date >= entry.nextDueDate);
+}
+
+function chargesInRange(entries: Entry[], from: ISODate, to: ISODate, today: ISODate): Charge[] {
   return entries
-    .flatMap((e) => occurrencesInRange(e, from, to))
+    .flatMap((e) => entryCharges(e, from, to, today))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
@@ -148,9 +165,9 @@ export interface MonthSummary extends Totals {
   charges: Charge[];
 }
 
-/** What actually lands in the given calendar month (month is 1–12). */
-export function monthSummary(entries: Entry[], year: number, month: number): MonthSummary {
-  const charges = chargesInRange(entries, firstOfMonth(year, month), lastOfMonth(year, month));
+/** What actually lands in the given calendar month (month is 1–12), as seen on `today`. */
+export function monthSummary(entries: Entry[], year: number, month: number, today: ISODate): MonthSummary {
+  const charges = chargesInRange(entries, firstOfMonth(year, month), lastOfMonth(year, month), today);
   return {
     charges,
     ...totalsOf(charges.map((c) => ({ type: c.entry.type, cents: c.entry.amountCents }))),
@@ -176,7 +193,7 @@ export function averageMonth(entries: Entry[], today: ISODate): Totals {
 
 /** Charges from today up to and including `days` days ahead, in date order. */
 export function upcoming(entries: Entry[], today: ISODate, days = 30): Charge[] {
-  return chargesInRange(entries, today, addDays(today, days));
+  return chargesInRange(entries, today, addDays(today, days), today);
 }
 
 export interface CategoryTotal {
@@ -218,7 +235,7 @@ export function monthProgress(
   year = Number(today.slice(0, 4)),
   month = Number(today.slice(5, 7)),
 ): MonthProgress {
-  const summary = monthSummary(entries, year, month);
+  const summary = monthSummary(entries, year, month, today);
   let spentSoFarCents = 0;
   let receivedSoFarCents = 0;
   for (const { entry, date } of summary.charges) {
@@ -258,9 +275,10 @@ export function expensesByCategory(charges: Charge[]): { categoryId: string; cen
  */
 export function nextPayment(entry: Entry, today: ISODate): ISODate | null {
   if (entry.frequency === 'one-time') return entry.nextDueDate;
-  // Exactly the calendar's rule (occurrencesInRange): the first occurrence on or after today and
-  // the start date, counted both ways from the stored due date, and none after the end date.
-  const from = maxDate(today, entry.startDate);
+  // Exactly the calendar's rule (entryCharges): the first occurrence on or after today and the
+  // start date, never before a due date that is still ahead, and none after the end date.
+  let from = maxDate(today, entry.startDate);
+  if (entry.nextDueDate >= today) from = maxDate(from, entry.nextDueDate);
   const next = occurrence(entry, firstIndexOnOrAfter(entry, from));
   return entry.endDate !== undefined && next > entry.endDate ? null : next;
 }

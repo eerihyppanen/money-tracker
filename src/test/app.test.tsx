@@ -253,6 +253,17 @@ describe('months', () => {
     expect(heading()).toBe('November 2026');
   });
 
+  it('shows no charge before the due date you set', async () => {
+    // Added today (11.11.) for a bill on the 20th, with the first due date set to 20.12.
+    await repository.putEntry(entry({ nextDueDate: '2026-12-20', anchorDay: 20, startDate: '2026-11-01' }));
+    await openApp('#/month');
+    expect(screen.getByText('Nothing lands in November.')).toBeInTheDocument();
+
+    cleanup();
+    await openApp('#/month?m=2026-12');
+    expect(text(screen.getByRole('region', { name: 'Payments' }))).toContain('Sun 20.12.');
+  });
+
   it('shows a yearly bill only in its own month', async () => {
     await repository.putEntry(
       entry({ id: 'car', name: 'Car insurance', frequency: 'yearly', categoryId: 'insurance', amountCents: 48000, nextDueDate: '2027-03-15', anchorDay: 15 }),
