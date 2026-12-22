@@ -49,7 +49,12 @@ export function MonthStrip({ progress, caption }: { progress: MonthProgress; cap
             className="pointer-events-none absolute -top-2 -bottom-2 w-0.5 bg-ink"
             style={{ left: `calc(${g.incomeMarkerPct}% - 1px)` }}
           >
-            <span className="absolute -top-5 left-1/2 -translate-x-1/2 text-xs whitespace-nowrap text-ink">
+            {/* Shifted by the marker's own share, so near either end it stays within the bar
+                instead of widening the page. */}
+            <span
+              className="absolute -top-5 left-0 text-xs whitespace-nowrap text-ink"
+              style={{ transform: `translateX(-${g.incomeMarkerPct}%)` }}
+            >
               Income ends
             </span>
           </div>

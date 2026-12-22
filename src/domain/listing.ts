@@ -1,5 +1,5 @@
 import { isEnded, nextPayment } from './schedule';
-import { FREQUENCIES, type Entry, type EntryType, type Frequency, type ISODate } from './types';
+import { FREQUENCIES, FREQUENCY_LABELS, type Entry, type EntryType, type Frequency, type ISODate } from './types';
 
 export type ListSort = 'due' | 'amount';
 
@@ -62,4 +62,19 @@ export function parseListFilter(
     frequency: FREQUENCIES.includes(raw.frequency as Frequency) ? (raw.frequency as Frequency) : d.frequency,
     sort: raw.sort === 'amount' || raw.sort === 'due' ? raw.sort : d.sort,
   };
+}
+
+/**
+ * What a filter does, in a few words ("Expenses, Housing, monthly"), for when its controls are
+ * closed. Null when nothing differs from the default list.
+ */
+export function describeFilter(f: ListFilter, categoryName: (id: string) => string): string | null {
+  const parts: string[] = [];
+  if (f.type !== 'all') parts.push(f.type === 'expense' ? 'Expenses' : 'Income');
+  if (f.categoryId !== 'all') parts.push(categoryName(f.categoryId));
+  if (f.frequency !== 'all') parts.push(FREQUENCY_LABELS[f.frequency].toLowerCase());
+  if (f.sort === 'amount') parts.push('largest first');
+  if (parts.length === 0) return null;
+  const text = parts.join(', ');
+  return text[0].toUpperCase() + text.slice(1);
 }

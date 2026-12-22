@@ -545,3 +545,45 @@ describe('a new day', () => {
     expect(await screen.findByRole('heading', { name: 'December 2026' })).toBeInTheDocument();
   });
 });
+
+describe('filtering entries on a phone', () => {
+  it('keeps the filters behind one button, and says what is on when they are closed', async () => {
+    await repository.putEntries([
+      entry({}),
+      entry({ id: 'salary', name: 'Salary', type: 'income', categoryId: 'other', amountCents: 285000 }),
+    ]);
+    const user = await openApp('#/list');
+    const button = screen.getByRole('button', { name: 'Filter' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
+
+    await user.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    await user.click(screen.getByRole('radio', { name: 'Expenses' }));
+    await user.selectOptions(screen.getByLabelText('Category'), 'housing');
+    expect(screen.queryByText('Salary')).not.toBeInTheDocument();
+
+    // Closed again: the list is still filtered, so the reason has to be visible.
+    await user.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText('Expenses, Housing')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(screen.getByText('Salary')).toBeInTheDocument();
+    expect(screen.queryByText('Expenses, Housing')).not.toBeInTheDocument();
+    expect(window.location.hash).toBe('#/list');
+  });
+});
+
+describe('a month slightly over budget', () => {
+  it('keeps the "Income ends" label inside the bar', async () => {
+    // Income 1 000 €, expenses 1 050 €: the marker sits at 95 %, close to the right edge.
+    await repository.putEntries([
+      entry({ id: 'salary', name: 'Salary', type: 'income', amountCents: 100000 }),
+      entry({ amountCents: 105000 }),
+    ]);
+    await openApp('#/');
+    // Shifted left by the same share of its own width, so its right edge can't pass the bar's.
+    expect(screen.getByText('Income ends').style.transform).toMatch(/^translateX\(-95\.2/);
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LIST_FILTER, filterAndSort, parseListFilter, type ListFilter } from './listing';
+import { DEFAULT_LIST_FILTER, describeFilter, filterAndSort, parseListFilter, type ListFilter } from './listing';
 import type { Entry } from './types';
 
 function entry(id: string, overrides: Partial<Entry> = {}): Entry {
@@ -91,6 +91,24 @@ describe('parseListFilter', () => {
   it('ignores a deleted category and other unknown values', () => {
     expect(parseListFilter({ type: 'gift', category: 'pets', frequency: 'daily', sort: 'name' }, ids)).toEqual(
       DEFAULT_LIST_FILTER,
+    );
+  });
+});
+
+describe('describeFilter', () => {
+  const name = (id: string) => (id === 'housing' ? 'Housing' : 'Other');
+  const describe_ = (patch: Partial<ListFilter>) => describeFilter({ ...DEFAULT_LIST_FILTER, ...patch }, name);
+
+  it('says nothing for the default list', () => {
+    expect(describe_({})).toBeNull();
+  });
+
+  it('names everything that differs from the default', () => {
+    expect(describe_({ type: 'expense' })).toBe('Expenses');
+    expect(describe_({ categoryId: 'housing', frequency: 'monthly' })).toBe('Housing, monthly');
+    expect(describe_({ frequency: 'yearly' })).toBe('Yearly');
+    expect(describe_({ type: 'income', categoryId: 'other', frequency: 'weekly', sort: 'amount' })).toBe(
+      'Income, Other, weekly, largest first',
     );
   });
 });

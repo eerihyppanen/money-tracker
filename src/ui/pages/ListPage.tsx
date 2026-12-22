@@ -1,15 +1,15 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useData } from '../../data/dataContext';
 import { formatCents, formatDate } from '../../domain/format';
-import { DEFAULT_LIST_FILTER, filterAndSort, parseListFilter, type ListFilter } from '../../domain/listing';
+import { DEFAULT_LIST_FILTER, describeFilter, filterAndSort, parseListFilter, type ListFilter } from '../../domain/listing';
 import { isEnded, monthlyEquivalent, nextPayment, yearlyEquivalent } from '../../domain/schedule';
 import { FREQUENCIES, FREQUENCY_LABELS, type Entry } from '../../domain/types';
 import { Segmented } from '../components/form';
 import { PageHeader } from '../components/PageHeader';
 
 const selectClass =
-  'rounded-lg border border-line bg-surface py-2 pr-8 pl-3 text-base text-ink md:py-1.5 md:text-sm focus:border-accent focus:outline-none';
+  'min-w-0 rounded-lg border border-line bg-surface py-2 pr-8 pl-3 text-base text-ink md:py-1.5 md:text-sm focus:border-accent focus:outline-none';
 
 /** Filters live in the URL so they survive opening an entry and coming back. */
 function useListFilter(categoryIds: string[]): [ListFilter, (patch: Partial<ListFilter>) => void] {
@@ -38,24 +38,55 @@ function useListFilter(categoryIds: string[]): [ListFilter, (patch: Partial<List
 }
 
 export function ListPage() {
-  const { entries, categories, today } = useData();
+  const { entries, categories, categoryName, today } = useData();
   const [filter, update] = useListFilter(categories.map((c) => c.id));
   const shown = filterAndSort(entries, filter, today);
   const filtering = filter.type !== 'all' || filter.categoryId !== 'all' || filter.frequency !== 'all';
+  // On phones the controls are folded away so the list starts at the top; wide screens always
+  // show them. While folded, a line says what is on, so nothing is hidden without a reason.
+  const [open, setOpen] = useState(false);
+  const active = describeFilter(filter, categoryName);
 
   return (
     <>
       <PageHeader title="Entries">
-        <span className="num text-sm text-muted">
-          {shown.length === entries.length ? entries.length : `${shown.length} of ${entries.length}`}
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="num text-sm text-muted">
+            {shown.length === entries.length ? entries.length : `${shown.length} of ${entries.length}`}
+          </span>
+          {entries.length > 0 && (
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls="entry-filters"
+              onClick={() => setOpen(!open)}
+              className={`rounded-full border px-4 py-2 font-medium md:hidden ${
+                open ? 'border-ink bg-ink text-bg' : 'border-line bg-surface'
+              }`}
+            >
+              Filter
+            </button>
+          )}
+        </div>
       </PageHeader>
 
       {entries.length === 0 ? (
         <EmptyState />
       ) : (
         <>
-          <div className="mb-4 flex flex-col gap-3 md:max-w-md">
+          {active && !open && (
+            <div className="-mt-3 mb-2 flex items-center justify-between gap-3 text-sm md:hidden">
+              <span className="min-w-0 text-muted">{active}</span>
+              <button
+                type="button"
+                onClick={() => update(DEFAULT_LIST_FILTER)}
+                className="-mr-2 shrink-0 px-2 py-2.5 font-medium text-accent"
+              >
+                Clear
+              </button>
+            </div>
+          )}
+          <div id="entry-filters" className={`mb-4 flex-col gap-3 md:flex md:max-w-md ${open ? 'flex' : 'hidden'}`}>
             <Segmented
               label="Show"
               size="sm"
@@ -67,7 +98,7 @@ export function ListPage() {
                 { value: 'income', label: 'Income' },
               ]}
             />
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap">
               <select
                 aria-label="Category"
                 value={filter.categoryId}
@@ -98,7 +129,7 @@ export function ListPage() {
                 aria-label="Sort by"
                 value={filter.sort}
                 onChange={(e) => update({ sort: e.target.value as ListFilter['sort'] })}
-                className={selectClass}
+                className={`${selectClass} col-span-2`}
               >
                 <option value="due">Sort by due date</option>
                 <option value="amount">Sort by amount</option>
@@ -148,7 +179,7 @@ function EntryRow({ entry }: { entry: Entry }) {
       >
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="truncate font-medium">{entry.name}</span>
+            <span className="line-clamp-2 min-w-0 font-medium break-words">{entry.name}</span>
             {!entry.active && <Badge>Paused</Badge>}
             {entry.active && ended && <Badge>Ended</Badge>}
           </div>
