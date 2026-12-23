@@ -105,10 +105,22 @@ describe('describeFilter', () => {
 
   it('names everything that differs from the default', () => {
     expect(describe_({ type: 'expense' })).toBe('Expenses');
-    expect(describe_({ categoryId: 'housing', frequency: 'monthly' })).toBe('Housing, monthly');
+    expect(describe_({ categoryId: 'housing', frequency: 'monthly' })).toBe('Category "Housing", monthly');
     expect(describe_({ frequency: 'yearly' })).toBe('Yearly');
     expect(describe_({ type: 'income', categoryId: 'other', frequency: 'weekly', sort: 'amount' })).toBe(
-      'Income, Other, weekly, largest first',
+      'Income, category "Other", weekly, largest first',
+    );
+  });
+
+  it('never lets a category name pass for another filter', () => {
+    const shown = (f: Partial<ListFilter>, categoryName: string) =>
+      describeFilter({ ...DEFAULT_LIST_FILTER, ...f }, () => categoryName);
+    // A category called "Income" is not the same as all income.
+    expect(shown({ categoryId: 'mine' }, 'Income')).toBe('Category "Income"');
+    expect(shown({ type: 'income' }, 'Income')).toBe('Income');
+    // Nor is one called "Housing, monthly" the same as Housing with the monthly filter.
+    expect(shown({ categoryId: 'mine' }, 'Housing, monthly')).not.toBe(
+      shown({ categoryId: 'mine', frequency: 'monthly' }, 'Housing'),
     );
   });
 });

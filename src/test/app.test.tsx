@@ -566,11 +566,11 @@ describe('filtering entries on a phone', () => {
     // Closed again: the list is still filtered, so the reason has to be visible.
     await user.click(button);
     expect(button).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByText('Expenses, Housing')).toBeInTheDocument();
+    expect(screen.getByText('Expenses, category "Housing"')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Clear' }));
     expect(screen.getByText('Salary')).toBeInTheDocument();
-    expect(screen.queryByText('Expenses, Housing')).not.toBeInTheDocument();
+    expect(screen.queryByText('Expenses, category "Housing"')).not.toBeInTheDocument();
     expect(window.location.hash).toBe('#/list');
   });
 });

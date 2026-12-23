@@ -65,13 +65,14 @@ export function parseListFilter(
 }
 
 /**
- * What a filter does, in a few words ("Expenses, Housing, monthly"), for when its controls are
- * closed. Null when nothing differs from the default list.
+ * What a filter does, in a few words (Expenses, category "Housing", monthly), for when its
+ * controls are closed. Null when nothing differs from the default list. The category is labelled
+ * and quoted because its name is free text: one called "Income" isn't the same as all income.
  */
 export function describeFilter(f: ListFilter, categoryName: (id: string) => string): string | null {
   const parts: string[] = [];
   if (f.type !== 'all') parts.push(f.type === 'expense' ? 'Expenses' : 'Income');
-  if (f.categoryId !== 'all') parts.push(categoryName(f.categoryId));
+  if (f.categoryId !== 'all') parts.push(`category "${categoryName(f.categoryId)}"`);
   if (f.frequency !== 'all') parts.push(FREQUENCY_LABELS[f.frequency].toLowerCase());
   if (f.sort === 'amount') parts.push('largest first');
   if (parts.length === 0) return null;
