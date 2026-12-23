@@ -20,7 +20,7 @@ export function ChargeList({ charges, empty }: { charges: Charge[]; empty: strin
           >
             {/* The date sits under the name rather than in its own column, so names have room. */}
             <span className="min-w-0 flex-1">
-              <span className="line-clamp-2 break-words">{entry.name}</span>
+              <span className="line-clamp-2">{entry.name}</span>
               <span className="flex gap-2 text-sm text-muted">
                 <span className={`num shrink-0 ${date === today ? 'font-medium text-ink' : ''}`}>
                   {formatDayLabel(date, today)}

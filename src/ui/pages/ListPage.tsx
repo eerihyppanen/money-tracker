@@ -179,7 +179,7 @@ function EntryRow({ entry }: { entry: Entry }) {
       >
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="line-clamp-2 min-w-0 font-medium break-words">{entry.name}</span>
+            <span className="line-clamp-2 min-w-0 font-medium">{entry.name}</span>
             {!entry.active && <Badge>Paused</Badge>}
             {entry.active && ended && <Badge>Ended</Badge>}
           </div>
