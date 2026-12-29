@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useData } from '../../data/dataContext';
 import { formatCents, formatDate } from '../../domain/format';
 import { DEFAULT_LIST_FILTER, describeFilter, filterAndSort, parseListFilter, type ListFilter } from '../../domain/listing';
-import { isEnded, monthlyEquivalent, nextPayment, yearlyEquivalent } from '../../domain/schedule';
+import { currentAmount, isEnded, monthlyEquivalent, nextPayment, yearlyEquivalent } from '../../domain/schedule';
 import { FREQUENCIES, FREQUENCY_LABELS, type Entry } from '../../domain/types';
 import { Segmented } from '../components/form';
 import { PageHeader } from '../components/PageHeader';
@@ -169,6 +169,7 @@ function EntryRow({ entry }: { entry: Entry }) {
   const dormant = !entry.active || ended;
   const oneTime = entry.frequency === 'one-time';
   const next = nextPayment(entry, today);
+  const amount = currentAmount(entry, today);
   const sign = entry.type === 'income' ? '+' : '−';
 
   return (
@@ -197,12 +198,12 @@ function EntryRow({ entry }: { entry: Entry }) {
         <div className="num shrink-0 text-right">
           <div className={`font-semibold ${entry.type === 'income' ? 'text-income' : 'text-expense'}`}>
             {sign}
-            {formatCents(entry.amountCents)}
+            {formatCents(amount)}
           </div>
           {!oneTime && (
             <>
-              <div className="text-sm text-muted">{formatCents(monthlyEquivalent(entry))} / month</div>
-              <div className="text-sm text-muted">{formatCents(yearlyEquivalent(entry))} / year</div>
+              <div className="text-sm text-muted">{formatCents(monthlyEquivalent(amount, entry.frequency))} / month</div>
+              <div className="text-sm text-muted">{formatCents(yearlyEquivalent(amount, entry.frequency))} / year</div>
             </>
           )}
         </div>

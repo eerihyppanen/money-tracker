@@ -92,9 +92,14 @@ export function toEntry(
   // Not on the form, but part of the entry: payments earlier saves left out stay left out.
   // (Saving then updates them; see recordSkipped.)
   const kept = original?.skipped ? { skipped: original.skipped } : {};
+  // Earlier prices are per payment, so they only make sense while the rhythm stays the same.
+  // How a new amount affects them is decided in resolvePrice.
+  const prices =
+    original?.earlierPrices && original.frequency === v.frequency ? { earlierPrices: original.earlierPrices } : {};
 
   return {
     ...kept,
+    ...prices,
     id: original?.id ?? newId(),
     name: v.name.trim(),
     amountCents: parseAmount(v.amount) ?? 0,

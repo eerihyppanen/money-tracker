@@ -76,6 +76,34 @@ describe('createBackup / parseBackup', () => {
   });
 });
 
+describe('earlier prices in backups', () => {
+  const history = [
+    { amountCents: 90000, until: '2026-01-01' },
+    { amountCents: 95000, until: '2027-01-01' },
+  ];
+
+  it('keeps them through a backup and restore', () => {
+    const raised = entry({ earlierPrices: history });
+    const result = parseBackup(JSON.stringify(createBackup({ entries: [raised], categories: DEFAULT_CATEGORIES }, 'NOW')));
+    expect(result).toMatchObject({ ok: true, data: { entries: [raised] } });
+  });
+
+  it('rejects broken lists and drops anything extra in them', () => {
+    const read = (earlierPrices: unknown) =>
+      parseBackup(
+        JSON.stringify(createBackup({ entries: [entry({ earlierPrices } as Partial<Entry>)], categories: DEFAULT_CATEGORIES }, 'NOW')),
+      );
+    const bad = { ok: false, error: expect.stringContaining('earlierPrices') };
+    expect(read('950')).toMatchObject(bad);
+    expect(read([{ amountCents: 0, until: '2027-01-01' }])).toMatchObject(bad);
+    expect(read([{ amountCents: 95000, until: 'later' }])).toMatchObject(bad);
+    expect(read([...history].reverse())).toMatchObject(bad);
+    expect(read([history[0], history[0]])).toMatchObject(bad);
+    const extra = read([{ ...history[0], note: 'x' }]);
+    expect(extra.ok && extra.data.entries[0].earlierPrices).toEqual([history[0]]);
+  });
+});
+
 describe('skipped ranges in backups', () => {
   it('keeps them through a backup and restore', () => {
     const withGap = entry({ skipped: [{ from: '2026-11-11', to: '2026-12-20' }] });
@@ -98,7 +126,7 @@ describe('toCSV', () => {
   const name = (id: string) => (id === 'housing' ? 'Housing' : 'Other');
 
   it('writes a semicolon-separated sheet with Finnish numbers and dates', () => {
-    const csv = toCSV([entry()], name);
+    const csv = toCSV([entry()], name, '2026-11-11');
     const [bom, rest] = [csv[0], csv.slice(1)];
     expect(bom).toBe('﻿');
     expect(rest.split('\r\n')).toEqual([
@@ -108,21 +136,27 @@ describe('toCSV', () => {
     ]);
   });
 
+  it('exports the price now, not one planned for later', () => {
+    const planned = entry({ amountCents: 200000, earlierPrices: [{ amountCents: 123450, until: '2027-03-01' }] });
+    expect(toCSV([planned], name, '2026-11-11')).toBe(toCSV([entry()], name, '2026-11-11'));
+    expect(toCSV([planned], name, '2027-03-02')).toContain('Rent;Expense;2000,00;');
+  });
+
   it('stops spreadsheet apps from running text as a formula', () => {
     const rows = (csv: string) => csv.slice(1).split('\r\n')[1];
-    expect(rows(toCSV([entry({ name: '=HYPERLINK("http://x","click")' })], name))).toMatch(
+    expect(rows(toCSV([entry({ name: '=HYPERLINK("http://x","click")' })], name, '2026-11-11'))).toMatch(
       /^"'=HYPERLINK\(""http:\/\/x"",""click""\)";/,
     );
-    expect(rows(toCSV([entry({ name: '+358 phone' })], name))).toMatch(/^'\+358 phone;/);
-    expect(rows(toCSV([entry({ name: '-5 discount' })], name))).toMatch(/^'-5 discount;/);
-    expect(rows(toCSV([entry({ name: '@SUM(A1)' })], name))).toMatch(/^'@SUM\(A1\);/);
-    expect(rows(toCSV([entry({ notes: '=1+1' })], name))).toMatch(/;'=1\+1$/);
+    expect(rows(toCSV([entry({ name: '+358 phone' })], name, '2026-11-11'))).toMatch(/^'\+358 phone;/);
+    expect(rows(toCSV([entry({ name: '-5 discount' })], name, '2026-11-11'))).toMatch(/^'-5 discount;/);
+    expect(rows(toCSV([entry({ name: '@SUM(A1)' })], name, '2026-11-11'))).toMatch(/^'@SUM\(A1\);/);
+    expect(rows(toCSV([entry({ notes: '=1+1' })], name, '2026-11-11'))).toMatch(/;'=1\+1$/);
     // Ordinary text and the numbers the app writes itself are left alone.
-    expect(rows(toCSV([entry({ name: 'Rent = flat' })], name))).toMatch(/^Rent = flat;Expense;1234,50;/);
+    expect(rows(toCSV([entry({ name: 'Rent = flat' })], name, '2026-11-11'))).toMatch(/^Rent = flat;Expense;1234,50;/);
   });
 
   it('quotes fields containing separators, quotes or line breaks', () => {
-    const csv = toCSV([entry({ name: 'Rent; flat "A"', notes: 'line 1\nline 2', active: false })], name);
+    const csv = toCSV([entry({ name: 'Rent; flat "A"', notes: 'line 1\nline 2', active: false })], name, '2026-11-11');
     expect(csv).toContain('"Rent; flat ""A""";');
     expect(csv).toContain(';No;');
     expect(csv).toContain('"line 1\nline 2"');

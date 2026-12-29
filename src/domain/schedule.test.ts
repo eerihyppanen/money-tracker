@@ -46,30 +46,30 @@ const dates = (e: Entry, from: string, to: string) =>
 
 describe('monthlyEquivalent / yearlyEquivalent', () => {
   it('normalises every frequency to a month', () => {
-    expect(monthlyEquivalent(entry({ frequency: 'weekly', amountCents: 1200 }))).toBe(5200);
-    expect(monthlyEquivalent(entry({ frequency: 'monthly', amountCents: 1299 }))).toBe(1299);
-    expect(monthlyEquivalent(entry({ frequency: 'quarterly', amountCents: 3000 }))).toBe(1000);
-    expect(monthlyEquivalent(entry({ frequency: 'semi-annually', amountCents: 6000 }))).toBe(1000);
-    expect(monthlyEquivalent(entry({ frequency: 'yearly', amountCents: 12000 }))).toBe(1000);
-    expect(monthlyEquivalent(entry({ frequency: 'one-time', amountCents: 40000 }))).toBe(0);
+    expect(monthlyEquivalent(1200, 'weekly')).toBe(5200);
+    expect(monthlyEquivalent(1299, 'monthly')).toBe(1299);
+    expect(monthlyEquivalent(3000, 'quarterly')).toBe(1000);
+    expect(monthlyEquivalent(6000, 'semi-annually')).toBe(1000);
+    expect(monthlyEquivalent(12000, 'yearly')).toBe(1000);
+    expect(monthlyEquivalent(40000, 'one-time')).toBe(0);
   });
 
   it('rounds to whole cents', () => {
     // 1000 / 12 = 83.33…
-    expect(monthlyEquivalent(entry({ frequency: 'yearly', amountCents: 1000 }))).toBe(83);
+    expect(monthlyEquivalent(1000, 'yearly')).toBe(83);
     // 999 * 52 / 12 = 4329
-    expect(monthlyEquivalent(entry({ frequency: 'weekly', amountCents: 999 }))).toBe(4329);
+    expect(monthlyEquivalent(999, 'weekly')).toBe(4329);
     // 1000 / 3 = 333.33…
-    expect(monthlyEquivalent(entry({ frequency: 'quarterly', amountCents: 1000 }))).toBe(333);
+    expect(monthlyEquivalent(1000, 'quarterly')).toBe(333);
   });
 
   it('gives yearly totals', () => {
-    expect(yearlyEquivalent(entry({ frequency: 'weekly', amountCents: 1000 }))).toBe(52000);
-    expect(yearlyEquivalent(entry({ frequency: 'monthly', amountCents: 1000 }))).toBe(12000);
-    expect(yearlyEquivalent(entry({ frequency: 'quarterly', amountCents: 1000 }))).toBe(4000);
-    expect(yearlyEquivalent(entry({ frequency: 'semi-annually', amountCents: 1000 }))).toBe(2000);
-    expect(yearlyEquivalent(entry({ frequency: 'yearly', amountCents: 1000 }))).toBe(1000);
-    expect(yearlyEquivalent(entry({ frequency: 'one-time', amountCents: 1000 }))).toBe(0);
+    expect(yearlyEquivalent(1000, 'weekly')).toBe(52000);
+    expect(yearlyEquivalent(1000, 'monthly')).toBe(12000);
+    expect(yearlyEquivalent(1000, 'quarterly')).toBe(4000);
+    expect(yearlyEquivalent(1000, 'semi-annually')).toBe(2000);
+    expect(yearlyEquivalent(1000, 'yearly')).toBe(1000);
+    expect(yearlyEquivalent(1000, 'one-time')).toBe(0);
   });
 });
 
@@ -412,11 +412,11 @@ describe('expensesByCategory', () => {
     const food = entry({ id: 'food', categoryId: 'food', frequency: 'weekly', amountCents: 8000 });
     const salary = entry({ id: 'salary', type: 'income', amountCents: 300000 });
     const charges = [
-      { entry: rent, date: '2026-11-01' },
-      { entry: food, date: '2026-11-02' },
-      { entry: food, date: '2026-11-09' },
-      { entry: water, date: '2026-11-15' },
-      { entry: salary, date: '2026-11-25' },
+      { entry: rent, date: '2026-11-01', amountCents: rent.amountCents },
+      { entry: food, date: '2026-11-02', amountCents: food.amountCents },
+      { entry: food, date: '2026-11-09', amountCents: food.amountCents },
+      { entry: water, date: '2026-11-15', amountCents: water.amountCents },
+      { entry: salary, date: '2026-11-25', amountCents: salary.amountCents },
     ];
     expect(expensesByCategory(charges)).toEqual([
       { categoryId: 'housing', cents: 93000 },

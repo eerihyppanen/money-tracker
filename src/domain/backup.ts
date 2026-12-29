@@ -1,7 +1,7 @@
 /** JSON backups, CSV export and category-name rules. Pure functions, no storage. */
 import { daysBetween, isValidISO } from './dates';
 import { formatAmountInput, formatDate } from './format';
-import { monthlyEquivalent, yearlyEquivalent } from './schedule';
+import { currentAmount, monthlyEquivalent, yearlyEquivalent } from './schedule';
 import {
   DEFAULT_CATEGORIES,
   FREQUENCIES,
@@ -37,17 +37,26 @@ export function createBackup(data: BackupData, nowTimestamp: string): BackupFile
 type Raw = Record<string, unknown>;
 const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isText = (v: unknown): v is string => typeof v === 'string';
+const isAmount = (v: unknown) => Number.isSafeInteger(v) && (v as number) > 0;
 const isNonEmpty = (v: unknown): v is string => isText(v) && v.trim() !== '';
 /** A list of date ranges, each with a valid `from` before its `to`. */
 const isRangeList = (v: unknown) =>
   Array.isArray(v) && v.every((r) => isObject(r) && isValidISO(r.from) && isValidISO(r.to) && r.from < r.to);
+
+/** Earlier prices: real amounts, each with a valid `until` later than the one before it. */
+const isPriceList = (v: unknown) =>
+  Array.isArray(v) &&
+  v.every(
+    (p, i) => isObject(p) && isAmount(p.amountCents) && isValidISO(p.until) && (i === 0 || v[i - 1].until < p.until),
+  );
 
 /** Field checks for one entry; returns the first broken field name, or null. */
 function brokenEntryField(e: Raw): string | null {
   const checks: [string, boolean][] = [
     ['id', isNonEmpty(e.id)],
     ['name', isNonEmpty(e.name)],
-    ['amountCents', Number.isSafeInteger(e.amountCents) && (e.amountCents as number) > 0],
+    ['amountCents', isAmount(e.amountCents)],
+    ['earlierPrices', e.earlierPrices === undefined || isPriceList(e.earlierPrices)],
     ['type', e.type === 'expense' || e.type === 'income'],
     ['frequency', FREQUENCIES.includes(e.frequency as Frequency)],
     ['categoryId', isNonEmpty(e.categoryId)],
@@ -82,6 +91,12 @@ function cleanEntry(e: Raw): Entry {
   };
   if (e.endDate !== undefined) entry.endDate = e.endDate as string;
   if (e.notes !== undefined) entry.notes = e.notes as string;
+  if (e.earlierPrices !== undefined) {
+    entry.earlierPrices = (e.earlierPrices as Raw[]).map((p) => ({
+      amountCents: p.amountCents as number,
+      until: p.until as string,
+    }));
+  }
   if (e.skipped !== undefined) entry.skipped = (e.skipped as Raw[]).map((r) => ({ from: r.from as string, to: r.to as string }));
   return entry;
 }
@@ -149,9 +164,10 @@ function csvField(value: string): string {
 
 /**
  * A spreadsheet-friendly export. Semicolons and decimal commas match what Excel expects
- * with Finnish settings; the byte-order mark makes it read the file as UTF-8.
+ * with Finnish settings; the byte-order mark makes it read the file as UTF-8. Amounts are the
+ * prices now (see currentAmount).
  */
-export function toCSV(entries: Entry[], categoryName: (id: string) => string): string {
+export function toCSV(entries: Entry[], categoryName: (id: string) => string, today: string): string {
   const header = [
     'Name',
     'Type',
@@ -168,18 +184,19 @@ export function toCSV(entries: Entry[], categoryName: (id: string) => string): s
   ];
   const rows = entries.map((e) => {
     const oneTime = e.frequency === 'one-time';
+    const amount = currentAmount(e, today);
     return [
       e.name,
       e.type === 'income' ? 'Income' : 'Expense',
-      formatAmountInput(e.amountCents),
+      formatAmountInput(amount),
       FREQUENCY_LABELS[e.frequency],
       categoryName(e.categoryId),
       formatDate(e.nextDueDate),
       formatDate(e.startDate),
       e.endDate ? formatDate(e.endDate) : '',
       e.active ? 'Yes' : 'No',
-      oneTime ? '' : formatAmountInput(monthlyEquivalent(e)),
-      oneTime ? '' : formatAmountInput(yearlyEquivalent(e)),
+      oneTime ? '' : formatAmountInput(monthlyEquivalent(amount, e.frequency)),
+      oneTime ? '' : formatAmountInput(yearlyEquivalent(amount, e.frequency)),
       e.notes ?? '',
     ];
   });

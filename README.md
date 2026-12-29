@@ -23,6 +23,7 @@ I built this to solve my own problem: I wanted to see all my subscriptions and r
 - **Next 30 days:** every payment coming up, in date order.
 - **Months view:** step or swipe through past and future months, so you can see expensive months coming before they arrive.
 - **Entries:** filter by type, category and frequency. Each entry shows its original, monthly and yearly amounts.
+- **Price changes:** a new price starts from a date you pick, so past months keep what you really paid.
 - **Your data stays yours:** JSON backup and restore, CSV export for Excel, a reminder when the last backup is old, and Undo after deleting.
 
 ## Decisions worth a look
@@ -65,6 +66,7 @@ Built with Claude Code, an AI coding assistant, as a pair programmer.
 
 - `src/domain/`: pure logic, all unit-tested.
   - `schedule.ts`: due dates, monthly equivalents, charges per month
+  - `prices.ts`: price changes that leave past payments alone
   - `dates.ts`, `format.ts`: date maths and Finnish formatting
   - `entryForm.ts`, `listing.ts`: form conversion and list filtering
   - `backup.ts`: JSON backups, CSV export, the backup reminder rule
@@ -77,8 +79,7 @@ Built with Claude Code, an AI coding assistant, as a pair programmer.
 
 - Sync between devices, which would also remove the need for manual backups
 - Reminders before payments are due
-- Price history, to show when a subscription got more expensive
-- Marking payments as paid, for bills whose amount varies
+- Entering what a single payment really cost, for bills whose amount varies
 
 ## Install on a phone
 

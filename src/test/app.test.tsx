@@ -587,3 +587,74 @@ describe('a month slightly over budget', () => {
     expect(screen.getByText('Income ends').style.transform).toMatch(/^translateX\(-95\.2/);
   });
 });
+
+describe('changing a price', () => {
+  /** Opens Rent (950 € on the 1st, next 1.12.2026) and types a new amount. */
+  async function editAmount(amount: string) {
+    const user = await openApp('#/entry/rent');
+    const field = screen.getByLabelText('Amount');
+    await user.clear(field);
+    if (amount) await user.type(field, amount);
+    return user;
+  }
+  const payments = async (month: string) => {
+    cleanup();
+    await openApp(`#/month?m=${month}`);
+    return text(screen.getByRole('region', { name: 'Payments' }));
+  };
+
+  it('starts with the next payment, leaves past months alone, and can be taken back', async () => {
+    await repository.putEntry(entry({}));
+    let user = await editAmount('1000');
+    expect(screen.getByLabelText('New amount from')).toHaveValue('2026-12-01');
+    expect(screen.getByText('Payments before this stay at 950,00 €.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(text((await screen.findByText('Rent')).closest('a')!)).toContain('−1 000,00 €');
+
+    expect(await payments('2026-11')).toContain('−950,00 €');
+    expect(await payments('2026-12')).toContain('−1 000,00 €');
+
+    // The old price is listed; removing it gives those payments the new one.
+    cleanup();
+    user = await openApp('#/entry/rent');
+    expect(screen.queryByLabelText('New amount from')).not.toBeInTheDocument();
+    expect(text(screen.getByRole('list', { name: 'Earlier prices' }))).toContain('950,00 € until 30.11.2026');
+    await user.click(screen.getByRole('button', { name: /^Remove/ }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByText('Rent');
+    expect(await payments('2026-11')).toContain('−1 000,00 €');
+  });
+
+  it('can correct every payment instead', async () => {
+    await repository.putEntry(entry({}));
+    const user = await editAmount('1000');
+    await user.click(screen.getByRole('radio', { name: 'All payments' }));
+    expect(screen.getByText('Changes every payment, past ones too.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByText('Rent');
+    expect(await payments('2026-11')).toContain('−1 000,00 €');
+  });
+
+  it('asks for a date rather than saving without one, and copes with a half-filled form', async () => {
+    await repository.putEntry(entry({}));
+    const user = await editAmount('1000');
+    fireEvent.change(screen.getByLabelText('New amount from'), { target: { value: '' } });
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(screen.getByText('Pick a date.')).toBeInTheDocument();
+    expect(await repository.listEntries()).toEqual([entry({})]);
+
+    fireEvent.change(screen.getByLabelText('Next due date'), { target: { value: '' } });
+    await user.clear(screen.getByLabelText('Amount'));
+    expect(screen.queryByLabelText('New amount from')).not.toBeInTheDocument();
+  });
+
+  it('warns that a new frequency removes the earlier prices', async () => {
+    await repository.putEntry(entry({ amountCents: 100000, earlierPrices: [{ amountCents: 95000, until: '2026-12-01' }] }));
+    const user = await openApp('#/entry/rent');
+    await user.selectOptions(screen.getByLabelText('How often'), 'quarterly');
+    expect(screen.getByText(/This also changes past payments, so earlier prices are removed/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByText('Rent');
+    expect((await repository.listEntries())[0]).not.toHaveProperty('earlierPrices');
+  });
+});

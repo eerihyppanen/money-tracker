@@ -32,8 +32,16 @@ export type ISODate = string;
 export interface Entry {
   id: string;
   name: string;
-  /** Always a positive integer number of cents; the sign comes from `type`. */
+  /**
+   * The latest price: always a positive integer number of cents; the sign comes from `type`.
+   * For what a given payment costs use `amountOn`, or `currentAmount` for the price now.
+   */
   amountCents: number;
+  /**
+   * What payments cost before the latest price, oldest first: each applies up to, not including,
+   * its `until`. Absent when the price never changed.
+   */
+  earlierPrices?: EarlierPrice[];
   type: EntryType;
   frequency: Frequency;
   categoryId: string;
@@ -52,6 +60,12 @@ export interface Entry {
   skipped?: DateRange[];
   createdAt: string;
   updatedAt: string;
+}
+
+/** A price that applied to payments before `until`. */
+export interface EarlierPrice {
+  amountCents: number;
+  until: ISODate;
 }
 
 /** From `from` up to, but not including, `to`. */
@@ -81,4 +95,6 @@ export const DEFAULT_CATEGORIES: Category[] = [
 export interface Charge {
   entry: Entry;
   date: ISODate;
+  /** What this payment costs, by the price that applies on its date. */
+  amountCents: number;
 }

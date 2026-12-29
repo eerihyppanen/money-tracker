@@ -3,7 +3,7 @@ import { useData } from '../../data/dataContext';
 import { backupReminder } from '../../domain/backup';
 import { isSample } from '../../domain/sample';
 import { formatCents, formatMonth } from '../../domain/format';
-import { averageMonth, byCategory, isRecurringNow, monthProgress, upcoming, type Totals } from '../../domain/schedule';
+import { averageMonth, byCategory, currentAmount, isRecurringNow, monthProgress, upcoming, type Totals } from '../../domain/schedule';
 import type { Entry } from '../../domain/types';
 import { CategoryChart } from '../components/CategoryChart';
 import { ChargeList } from '../components/ChargeList';
@@ -17,7 +17,7 @@ export function OverviewPage() {
   const { entries, today } = useData();
   const progress = monthProgress(entries, today);
   const charges = upcoming(entries, today);
-  const dueCents = charges.filter((c) => c.entry.type === 'expense').reduce((s, c) => s + c.entry.amountCents, 0);
+  const dueCents = charges.filter((c) => c.entry.type === 'expense').reduce((s, c) => s + c.amountCents, 0);
 
   return (
     <>
@@ -69,7 +69,7 @@ function recurringNamesByCategory(entries: Entry[], today: string): Map<string, 
   const names = new Map<string, string[]>();
   [...entries]
     .filter((e) => e.type === 'expense' && isRecurringNow(e, today))
-    .sort((a, b) => b.amountCents - a.amountCents)
+    .sort((a, b) => currentAmount(b, today) - currentAmount(a, today))
     .forEach((e) => names.set(e.categoryId, [...(names.get(e.categoryId) ?? []), e.name]));
   return names;
 }

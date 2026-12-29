@@ -12,7 +12,7 @@ export function ChargeList({ charges, empty }: { charges: Charge[]; empty: strin
   }
   return (
     <ul className="divide-y divide-line border-y border-line">
-      {charges.map(({ entry, date }) => (
+      {charges.map(({ entry, date, amountCents }) => (
         <li key={`${entry.id}-${date}`}>
           <Link
             to={`/entry/${entry.id}`}
@@ -30,7 +30,7 @@ export function ChargeList({ charges, empty }: { charges: Charge[]; empty: strin
             </span>
             <span className={`num shrink-0 ${entry.type === 'income' ? 'text-income' : 'text-expense'}`}>
               {entry.type === 'income' ? '+' : '−'}
-              {formatCents(entry.amountCents)}
+              {formatCents(amountCents)}
             </span>
           </Link>
         </li>

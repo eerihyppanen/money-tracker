@@ -215,7 +215,7 @@ function Backup({ onStatus }: { onStatus: (s: Status) => void }) {
   };
 
   const onCSV = () => {
-    download(`money-tracker-${today}.csv`, toCSV(entries, categoryName), 'text/csv;charset=utf-8');
+    download(`money-tracker-${today}.csv`, toCSV(entries, categoryName, today), 'text/csv;charset=utf-8');
     onStatus({ kind: 'ok', text: `CSV saved with ${entries.length} entries.` });
   };
 

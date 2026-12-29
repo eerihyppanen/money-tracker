@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useData } from '../../data/dataContext';
 import { newId } from '../../data/ids';
+import { isValidISO } from '../../domain/dates';
 import {
   emptyForm,
   fromEntry,
@@ -11,10 +12,12 @@ import {
   type FormErrors,
 } from '../../domain/entryForm';
 import { formatCents, parseAmount } from '../../domain/format';
+import { resolvePrice, type PriceForm } from '../../domain/prices';
 import { monthlyEquivalent, yearlyEquivalent } from '../../domain/schedule';
 import { FREQUENCIES, FREQUENCY_LABELS, type Entry } from '../../domain/types';
 import { Field, inputClass, Segmented } from '../components/form';
 import { PageHeader } from '../components/PageHeader';
+import { EarlierPrices, PriceChangeFields } from '../components/PriceFields';
 import { useUndo } from '../undoContext';
 
 export function EntryPage() {
@@ -54,6 +57,7 @@ function EntryForm({ original, onDeleting }: { original?: Entry; onDeleting: (bu
     original ? fromEntry(original) : emptyForm(today),
   );
   const [errors, setErrors] = useState<FormErrors>({});
+  const [price, setPrice] = useState<PriceForm>({});
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   /** The entry as it was when this form opened (`original` follows later updates). */
@@ -70,19 +74,46 @@ function EntryForm({ original, onDeleting }: { original?: Entry; onDeleting: (bu
 
   const goBack = () => (location.key !== 'default' ? navigate(-1) : navigate('/list'));
 
+  const oneTime = values.frequency === 'one-time';
+  const cents = parseAmount(values.amount);
+
+  // The stored due date moves forward by itself (e.g. past midnight while this form is open).
+  // If the date field wasn't edited, use the current stored date, so the payment day is kept.
+  const dateUntouched = original && opened && values.nextDueDate === opened.nextDueDate;
+  const current = dateUntouched ? { ...values, nextDueDate: original.nextDueDate } : values;
+
+  /** The entry this form would save, with its prices worked out. New entries have one price. */
+  const build = (v: EntryFormValues) => {
+    const draft = toEntry(v, original, new Date().toISOString(), () => newId());
+    return original && opened ? resolvePrice(draft, original, opened, price, today) : { entry: draft, choice: null };
+  };
+  // What to ask about a changed amount, shown while typing: fields that aren't filled in
+  // properly yet count as unchanged.
+  const choice =
+    original && opened
+      ? build({
+          ...current,
+          amount: cents ? values.amount : fromEntry(opened).amount,
+          nextDueDate: isValidISO(current.nextDueDate) ? current.nextDueDate : original.nextDueDate,
+          startDate: isValidISO(values.startDate) ? values.startDate : original.startDate,
+          endDate: values.endDate === '' || isValidISO(values.endDate) ? values.endDate : '',
+        }).choice
+      : null;
+  const priceDateMissing = choice?.mode === 'from' && !isValidISO(choice.from);
+
+  const history = original?.earlierPrices ?? [];
+  const sameRhythm = values.frequency === original?.frequency;
+  const shownPrices = sameRhythm ? history.filter((p) => !price.removed?.includes(p.until)) : [];
+
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSubmitted(true);
     const found = validateForm(values);
     setErrors(found);
-    if (Object.keys(found).length > 0) return;
+    if (Object.keys(found).length > 0 || priceDateMissing) return;
     setSaving(true);
-    // The stored due date moves forward by itself (e.g. past midnight while this form is open).
-    // If the date field wasn't edited, save the current stored date, so the payment day is kept.
-    const dateUntouched = original && opened && values.nextDueDate === opened.nextDueDate;
-    const toSave = dateUntouched ? { ...values, nextDueDate: original.nextDueDate } : values;
     try {
-      await saveEntry(toEntry(toSave, original, new Date().toISOString(), () => newId()));
+      await saveEntry(build(current).entry);
       goBack();
     } finally {
       setSaving(false);
@@ -112,14 +143,12 @@ function EntryForm({ original, onDeleting }: { original?: Entry; onDeleting: (bu
     showUndo(`Deleted "${deleted.name}"`, () => restore({ entries: change.deleted }, change), () => isLatestWrite(change));
   };
 
-  const oneTime = values.frequency === 'one-time';
-  const cents = parseAmount(values.amount);
   const preview =
     cents && !oneTime && values.frequency !== 'monthly'
-      ? monthlyEquivalent({ amountCents: cents, frequency: values.frequency })
+      ? monthlyEquivalent(cents, values.frequency)
       : null;
   const yearly =
-    cents && !oneTime ? yearlyEquivalent({ amountCents: cents, frequency: values.frequency }) : null;
+    cents && !oneTime ? yearlyEquivalent(cents, values.frequency) : null;
 
   const invalid = (key: keyof EntryFormValues) => ({
     'aria-invalid': errors[key] ? true : undefined,
@@ -170,6 +199,20 @@ function EntryForm({ original, onDeleting }: { original?: Entry; onDeleting: (bu
           )}
         </Field>
 
+        {choice && (
+          <PriceChangeFields
+            choice={choice}
+            onChange={(patch) => setPrice({ ...price, ...patch })}
+            error={submitted && priceDateMissing ? 'Pick a date.' : undefined}
+          />
+        )}
+        {shownPrices.length > 0 && (
+          <EarlierPrices
+            prices={shownPrices}
+            onRemove={(until) => setPrice({ ...price, removed: [...(price.removed ?? []), until] })}
+          />
+        )}
+
         <Field label="Name" htmlFor="name" error={errors.name}>
           <input
             id="name"
@@ -213,6 +256,13 @@ function EntryForm({ original, onDeleting }: { original?: Entry; onDeleting: (bu
             </select>
           </Field>
         </div>
+
+        {!sameRhythm && history.length > 0 && (
+          <p className="-mt-2 text-sm text-muted">
+            This also changes past payments, so earlier prices are removed. To keep the past as it was, end this
+            entry and add a new one instead.
+          </p>
+        )}
 
         <Field
           label={oneTime ? 'Date' : 'Next due date'}

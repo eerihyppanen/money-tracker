@@ -1,4 +1,4 @@
-import { isEnded, nextPayment } from './schedule';
+import { currentAmount, isEnded, nextPayment } from './schedule';
 import { FREQUENCIES, FREQUENCY_LABELS, type Entry, type EntryType, type Frequency, type ISODate } from './types';
 
 export type ListSort = 'due' | 'amount';
@@ -35,7 +35,7 @@ export function filterAndSort(entries: Entry[], f: ListFilter, today: ISODate): 
     // Nothing coming goes after every real date; among themselves, by the stored date.
     return Number(x === null) - Number(y === null) || a.nextDueDate.localeCompare(b.nextDueDate);
   };
-  const byKey = f.sort === 'amount' ? (a: Entry, b: Entry) => b.amountCents - a.amountCents : byDue;
+  const byKey = f.sort === 'amount' ? (a: Entry, b: Entry) => currentAmount(b, today) - currentAmount(a, today) : byDue;
 
   return entries
     .filter(

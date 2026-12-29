@@ -21,29 +21,40 @@ const MONTHS_PER_STEP: Record<Exclude<Frequency, 'weekly' | 'one-time'>, number>
   yearly: 12,
 };
 
+/** What a payment on `date` costs: the earlier price that applied then, or else the latest one. */
+export function amountOn(entry: Entry, date: ISODate): number {
+  return entry.earlierPrices?.find((p) => date < p.until)?.amountCents ?? entry.amountCents;
+}
+
+/**
+ * The price now, for lists and averages: what the next payment costs, so a rise planned for later
+ * waits its turn. With no payment left, the price that applies today.
+ */
+export function currentAmount(entry: Entry, today: ISODate): number {
+  return amountOn(entry, nextPayment(entry, today) ?? today);
+}
+
 /** Monthly-equivalent amount in cents. One-time entries have none and return 0. */
-export function monthlyEquivalent(entry: Pick<Entry, 'amountCents' | 'frequency'>): number {
-  const a = entry.amountCents;
-  switch (entry.frequency) {
+export function monthlyEquivalent(amountCents: number, frequency: Frequency): number {
+  switch (frequency) {
     case 'weekly':
-      return Math.round((a * 52) / 12);
+      return Math.round((amountCents * 52) / 12);
     case 'one-time':
       return 0;
     default:
-      return Math.round(a / MONTHS_PER_STEP[entry.frequency]);
+      return Math.round(amountCents / MONTHS_PER_STEP[frequency]);
   }
 }
 
 /** Yearly total in cents. One-time entries return 0. */
-export function yearlyEquivalent(entry: Pick<Entry, 'amountCents' | 'frequency'>): number {
-  const a = entry.amountCents;
-  switch (entry.frequency) {
+export function yearlyEquivalent(amountCents: number, frequency: Frequency): number {
+  switch (frequency) {
     case 'weekly':
-      return a * 52;
+      return amountCents * 52;
     case 'one-time':
       return 0;
     default:
-      return a * (12 / MONTHS_PER_STEP[entry.frequency]);
+      return amountCents * (12 / MONTHS_PER_STEP[frequency]);
   }
 }
 
@@ -114,14 +125,14 @@ export function occurrencesInRange(entry: Entry, from: ISODate, to: ISODate): Ch
 
   if (entry.frequency === 'one-time') {
     const d = entry.nextDueDate;
-    return d >= lower && d <= upper ? [{ entry, date: d }] : [];
+    return d >= lower && d <= upper ? [{ entry, date: d, amountCents: entry.amountCents }] : [];
   }
 
   const charges: Charge[] = [];
   for (let k = firstIndexOnOrAfter(entry, lower); ; k++) {
     const date = occurrence(entry, k);
     if (date > upper) break;
-    charges.push({ entry, date });
+    charges.push({ entry, date, amountCents: amountOn(entry, date) });
   }
   return charges;
 }
@@ -187,7 +198,7 @@ export function monthSummary(entries: Entry[], year: number, month: number): Mon
   const charges = chargesInRange(entries, firstOfMonth(year, month), lastOfMonth(year, month));
   return {
     charges,
-    ...totalsOf(charges.map((c) => ({ type: c.entry.type, cents: c.entry.amountCents }))),
+    ...totalsOf(charges.map((c) => ({ type: c.entry.type, cents: c.amountCents }))),
   };
 }
 
@@ -204,7 +215,7 @@ export function averageMonth(entries: Entry[], today: ISODate): Totals {
   return totalsOf(
     entries
       .filter((e) => isRecurringNow(e, today))
-      .map((e) => ({ type: e.type, cents: monthlyEquivalent(e) })),
+      .map((e) => ({ type: e.type, cents: monthlyEquivalent(currentAmount(e, today), e.frequency) })),
   );
 }
 
@@ -223,7 +234,8 @@ export function byCategory(entries: Entry[], today: ISODate): CategoryTotal[] {
   const totals = new Map<string, number>();
   for (const e of entries) {
     if (e.type !== 'expense' || !isRecurringNow(e, today)) continue;
-    totals.set(e.categoryId, (totals.get(e.categoryId) ?? 0) + monthlyEquivalent(e));
+    const monthly = monthlyEquivalent(currentAmount(e, today), e.frequency);
+    totals.set(e.categoryId, (totals.get(e.categoryId) ?? 0) + monthly);
   }
   return [...totals]
     .map(([categoryId, monthlyCents]) => ({ categoryId, monthlyCents }))
@@ -255,10 +267,10 @@ export function monthProgress(
   const summary = monthSummary(entries, year, month);
   let spentSoFarCents = 0;
   let receivedSoFarCents = 0;
-  for (const { entry, date } of summary.charges) {
+  for (const { entry, date, amountCents } of summary.charges) {
     if (date > today) continue;
-    if (entry.type === 'income') receivedSoFarCents += entry.amountCents;
-    else spentSoFarCents += entry.amountCents;
+    if (entry.type === 'income') receivedSoFarCents += amountCents;
+    else spentSoFarCents += amountCents;
   }
   return {
     ...summary,
@@ -274,9 +286,9 @@ export function monthProgress(
 /** Expense charges totalled per category, largest first. Income is ignored. */
 export function expensesByCategory(charges: Charge[]): { categoryId: string; cents: number }[] {
   const totals = new Map<string, number>();
-  for (const { entry } of charges) {
+  for (const { entry, amountCents } of charges) {
     if (entry.type !== 'expense') continue;
-    totals.set(entry.categoryId, (totals.get(entry.categoryId) ?? 0) + entry.amountCents);
+    totals.set(entry.categoryId, (totals.get(entry.categoryId) ?? 0) + amountCents);
   }
   return [...totals]
     .map(([categoryId, cents]) => ({ categoryId, cents }))
