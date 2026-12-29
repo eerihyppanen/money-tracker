@@ -1,7 +1,7 @@
 /** JSON backups, CSV export and category-name rules. Pure functions, no storage. */
 import { daysBetween, isValidISO } from './dates';
 import { formatAmountInput, formatDate } from './format';
-import { currentAmount, monthlyEquivalent, yearlyEquivalent } from './schedule';
+import { currentAmount, monthlyEquivalent, nextPayment, yearlyEquivalent } from './schedule';
 import {
   DEFAULT_CATEGORIES,
   FREQUENCIES,
@@ -170,8 +170,8 @@ function csvField(value: string): string {
 
 /**
  * A spreadsheet-friendly export. Semicolons and decimal commas match what Excel expects
- * with Finnish settings; the byte-order mark makes it read the file as UTF-8. Amounts are the
- * prices now (see currentAmount).
+ * with Finnish settings; the byte-order mark makes it read the file as UTF-8. The amount
+ * and due date are those of the next payment, as in the app; no date when none is left.
  */
 export function toCSV(entries: Entry[], categoryName: (id: string) => string, today: string): string {
   const header = [
@@ -191,13 +191,14 @@ export function toCSV(entries: Entry[], categoryName: (id: string) => string, to
   const rows = entries.map((e) => {
     const oneTime = e.frequency === 'one-time';
     const amount = currentAmount(e, today);
+    const next = nextPayment(e, today);
     return [
       e.name,
       e.type === 'income' ? 'Income' : 'Expense',
       formatAmountInput(amount),
       FREQUENCY_LABELS[e.frequency],
       categoryName(e.categoryId),
-      formatDate(e.nextDueDate),
+      next ? formatDate(next) : '',
       formatDate(e.startDate),
       e.endDate ? formatDate(e.endDate) : '',
       e.active ? 'Yes' : 'No',

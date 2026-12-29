@@ -4,8 +4,10 @@ import { useData } from '../../data/dataContext';
 import { newId } from '../../data/ids';
 import { isValidISO } from '../../domain/dates';
 import {
+  NO_EDITS,
   editForm,
   emptyForm,
+  formValues,
   fromEntry,
   toEntry,
   validateForm,
@@ -56,9 +58,11 @@ function EntryForm({ original, onDeleting }: { original?: Entry; onDeleting: (bu
   const navigate = useNavigate();
   const location = useLocation();
   // `original` follows every stored change, and so do the fields that weren't edited here.
-  const base = original ? fromEntry(original) : emptyForm(today);
-  const [edits, setEdits] = useState<FormEdits>({});
-  const values: EntryFormValues = { ...base, ...edits };
+  // A new entry has nothing stored to follow: its defaults stay those of the day it was started.
+  const [blank] = useState(() => emptyForm(today));
+  const base = original ? fromEntry(original) : blank;
+  const [edits, setEdits] = useState<FormEdits>(NO_EDITS);
+  const values = formValues(base, edits);
   const [errors, setErrors] = useState<FormErrors>({});
   const [price, setPrice] = useState<PriceForm>({});
   const [submitted, setSubmitted] = useState(false);
@@ -70,7 +74,7 @@ function EntryForm({ original, onDeleting }: { original?: Entry; onDeleting: (bu
     const next = editForm(base, edits, key, value);
     setEdits(next);
     // After the first save attempt, re-check as the user fixes things.
-    if (submitted) setErrors(validateForm({ ...base, ...next }));
+    if (submitted) setErrors(validateForm(formValues(base, next)));
   };
 
   const goBack = () => (location.key !== 'default' ? navigate(-1) : navigate('/list'));

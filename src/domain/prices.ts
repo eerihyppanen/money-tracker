@@ -42,10 +42,12 @@ export interface PriceForm {
 export interface PriceChoice {
   mode: PriceChange['kind'];
   from: ISODate;
-  /** The price payments before `from` keep. */
-  keeps: number;
+  /** The price payments before `from` keep; null when they had more than one. */
+  keeps: number | null;
   /** Whether any payment falls on or after `from`; if not, the new price changes nothing. */
   reaches: boolean;
+  /** Whether price changes recorded for after `from` are replaced by the new price. */
+  replaces: boolean;
   /** When the latest price began, i.e. what a correction covers; null for every payment. */
   since: ISODate | null;
 }
@@ -83,12 +85,14 @@ export function resolvePrice(
   const hasPast = first !== null && (next === null || first < next);
   const mode = form.mode ?? (hasPast || form.from !== undefined ? 'from' : 'correct');
   const from = form.from ?? next ?? today;
+  const earlier = before.earlierPrices ?? [];
   const choice: PriceChoice = {
     mode,
     from,
-    keeps: from === '' ? before.amountCents : amountOn(before, addDays(from, -1)),
+    keeps: from === '' || earlier.some((p) => p.until < from) ? null : amountOn(before, addDays(from, -1)),
     reaches: from === '' || nextPayment(saved, from) !== null,
-    since: before.earlierPrices?.at(-1)?.until ?? null,
+    replaces: from !== '' && earlier.some((p) => p.until > from),
+    since: earlier.at(-1)?.until ?? null,
   };
   // Still picking a date, or no payment left to charge the new price: it would never apply, so
   // recording it would only show a price nobody pays in lists, averages and the CSV.

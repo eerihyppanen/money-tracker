@@ -4,6 +4,16 @@ import type { PriceChoice, PriceForm } from '../../domain/prices';
 import type { EarlierPrice } from '../../domain/types';
 import { Field, inputClass, Segmented } from './form';
 
+/** What picking this date does, to the payments before it and to later price changes. */
+function priceHint(choice: PriceChoice): string {
+  if (!choice.reaches) return 'No payments are left from this date on, so nothing changes.';
+  const before =
+    choice.keeps === null
+      ? 'Payments before this keep their earlier prices.'
+      : `Payments before this stay at ${formatCents(choice.keeps)}.`;
+  return choice.replaces ? `${before} Later price changes are replaced.` : before;
+}
+
 /** Under a changed amount: whether it's a new price from a date on, or a correction. */
 export function PriceChangeFields({
   choice,
@@ -35,11 +45,7 @@ export function PriceChangeFields({
           label="New amount from"
           htmlFor="priceFrom"
           error={error}
-          hint={
-            choice.reaches
-              ? `Payments before this stay at ${formatCents(choice.keeps)}.`
-              : 'No payments are left from this date on, so nothing changes.'
-          }
+          hint={priceHint(choice)}
         >
           <input
             id="priceFrom"

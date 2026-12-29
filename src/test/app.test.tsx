@@ -505,6 +505,22 @@ describe('sample data', () => {
 });
 
 describe('a new day', () => {
+  it('keeps the dates of a new entry started before midnight', async () => {
+    vi.setSystemTime(new Date(2026, 11, 31, 23, 50));
+    const user = await openApp('#/entry/new');
+    await user.type(screen.getByLabelText('Amount'), '20');
+    await user.type(screen.getByLabelText('Name'), 'Gym');
+
+    vi.setSystemTime(new Date(2027, 0, 1, 0, 10));
+    fireEvent.focus(window);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(screen.getByLabelText('Next due date')).toHaveValue('2026-12-31');
+    await user.click(screen.getByRole('button', { name: 'Add entry' }));
+    await screen.findByText('Gym');
+    // Due on the 31st from December on, not on the 1st from January.
+    expect((await repository.listEntries())[0]).toMatchObject({ startDate: '2026-12-01', anchorDay: 31 });
+  });
+
   it('keeps the payment day when a form left open past midnight is saved', async () => {
     // Paid on the 31st, so due 28.2.2027; the form is open just before midnight.
     vi.setSystemTime(new Date(2027, 1, 28, 23, 50));
@@ -623,6 +639,14 @@ describe('changing a price', () => {
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     await screen.findByText('Rent');
     expect(await payments('2026-11')).toContain('−1 000,00 €');
+  });
+
+  it('does not overstate what stays the same when there were several prices', async () => {
+    await repository.putEntry(entry({ amountCents: 100000, earlierPrices: [{ amountCents: 95000, until: '2026-06-01' }] }));
+    await editAmount('1050');
+    expect(screen.getByText('Payments before this keep their earlier prices.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('New amount from'), { target: { value: '2026-03-01' } });
+    expect(screen.getByText('Payments before this stay at 950,00 €. Later price changes are replaced.')).toBeInTheDocument();
   });
 
   it('can correct every payment instead', async () => {

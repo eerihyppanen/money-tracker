@@ -154,6 +154,21 @@ describe('toCSV', () => {
     expect(toCSV([planned], name, '2027-03-02')).toContain('Rent;Expense;2000,00;');
   });
 
+  it('pairs the price with the payment it belongs to', () => {
+    // Stored due date 31.1., but it starts 1.2.: the app shows 28.2., at the price from 1.2.
+    const later = entry({
+      nextDueDate: '2027-01-31',
+      anchorDay: 31,
+      startDate: '2027-02-01',
+      amountCents: 200000,
+      earlierPrices: [{ amountCents: 123450, until: '2027-02-01' }],
+    });
+    expect(toCSV([later], name, '2026-12-29')).toContain('Rent;Expense;2000,00;Monthly;Housing;28.2.2027;1.2.2027;');
+    // Nothing left to pay: no date, rather than one already past.
+    const done = entry({ nextDueDate: '2026-11-01', endDate: '2026-11-30' });
+    expect(toCSV([done], name, '2026-11-11')).toContain(';Housing;;1.1.2024;30.11.2026;');
+  });
+
   it('stops spreadsheet apps from running text as a formula', () => {
     const rows = (csv: string) => csv.slice(1).split('\r\n')[1];
     expect(rows(toCSV([entry({ name: '=HYPERLINK("http://x","click")' })], name, '2026-11-11'))).toMatch(

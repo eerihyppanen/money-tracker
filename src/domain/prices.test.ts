@@ -108,7 +108,7 @@ describe('resolvePrice', () => {
 
   it('starts a new price from the next payment by default', () => {
     const { choice, entry } = save(rent(), { amount: '1000' });
-    expect(choice).toEqual({ mode: 'from', from: '2027-01-01', keeps: 95000, reaches: true, since: null });
+    expect(choice).toEqual({ mode: 'from', from: '2027-01-01', keeps: 95000, reaches: true, replaces: false, since: null });
     expect(entry).toMatchObject({ amountCents: 100000, earlierPrices: raised.earlierPrices });
   });
 
@@ -147,6 +147,14 @@ describe('resolvePrice', () => {
     expect(save(rent(), ending, { from: '2026-12-01' }).choice?.reaches).toBe(true);
     // Correcting is still there when it is chosen, also after picking a date.
     expect(save(rent(), ending, { mode: 'correct', from: '2026-12-01' }).choice?.mode).toBe('correct');
+  });
+
+  it('says when payments before the date had several prices, or later changes are replaced', () => {
+    // 950 € has one price before 1.1.2027; before 1.2.2027 there are two.
+    expect(save(raised, { amount: '1050' }, { from: '2027-01-01' }).choice).toMatchObject({ keeps: 95000, replaces: false });
+    expect(save(raised, { amount: '1050' }, { from: '2027-02-01' }).choice).toMatchObject({ keeps: null, replaces: false });
+    // From June 2026 on, the change recorded for 1.1.2027 no longer applies.
+    expect(save(raised, { amount: '1050' }, { from: '2026-06-01' }).choice).toMatchObject({ keeps: 95000, replaces: true });
   });
 
   it('drops the history when the frequency changes, since the prices were per payment', () => {

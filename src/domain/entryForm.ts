@@ -55,13 +55,39 @@ export function fromEntry(entry: Entry): EntryFormValues {
   };
 }
 
-/** The fields a person changed on the form. The rest keep following the stored entry. */
-export type FormEdits = Partial<EntryFormValues>;
+/** What a person did on the form. Every other field keeps following the stored entry. */
+export interface FormEdits {
+  /** Fields given a new value. */
+  changed: Partial<EntryFormValues>;
+  /**
+   * Fields only written differently ('950' for '950,00', a trailing space). The text shows as
+   * typed, but isn't a change: it applies only while the stored value is still the one it was
+   * written for (`of`), so it can't undo a change saved elsewhere.
+   */
+  rewritten: Partial<Record<keyof EntryFormValues, { text: string; of: unknown }>>;
+}
+
+export const NO_EDITS: FormEdits = { changed: {}, rewritten: {} };
+
+/** The form as shown and saved: the edits on top of `base`, the values of the stored entry. */
+export function formValues(base: EntryFormValues, edits: FormEdits): EntryFormValues {
+  const rewritten = Object.entries(edits.rewritten)
+    .filter(([key, r]) => r.of === base[key as keyof EntryFormValues])
+    .map(([key, r]) => [key, r.text]);
+  return { ...base, ...Object.fromEntries(rewritten), ...edits.changed };
+}
+
+/** Whether two values of a field save the same thing. */
+function sameValue(key: keyof EntryFormValues, a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  if (key === 'amount') return parseAmount(a) !== null && parseAmount(a) === parseAmount(b);
+  return (key === 'name' || key === 'notes') && a.trim() === b.trim();
+}
 
 /**
- * Records one edit on top of `base`, the form values of the entry as stored now. Only edits are
- * kept, so when the entry changes underneath (another tab, a due date rolling past midnight),
- * every other field shows and saves the new value rather than an old copy.
+ * Records one edit. Only edits are kept, so when the entry changes underneath (another tab, a due
+ * date rolling past midnight), the other fields show and save the new value, not an old copy.
  *
  * Amount and frequency count as one edit: an amount means nothing without how often it is paid,
  * so 100 a month must never be combined with a yearly frequency saved elsewhere, or the reverse.
@@ -72,12 +98,19 @@ export function editForm<K extends keyof EntryFormValues>(
   key: K,
   value: EntryFormValues[K],
 ): FormEdits {
-  const next: FormEdits = { ...edits, [key]: value };
+  const seen: EntryFormValues = { ...formValues(base, edits), [key]: value };
   const unit: (keyof EntryFormValues)[] = key === 'amount' || key === 'frequency' ? ['amount', 'frequency'] : [key];
-  const seen = { ...base, ...next };
-  if (unit.every((k) => seen[k] === base[k])) for (const k of unit) delete next[k]; // changed back
-  else if (unit.length > 1) Object.assign(next, { amount: seen.amount, frequency: seen.frequency });
-  return next;
+  const same = unit.every((k) => sameValue(k, seen[k], base[k]));
+
+  const changed: Partial<EntryFormValues> = { ...edits.changed };
+  const rewritten = { ...edits.rewritten };
+  for (const k of unit) {
+    delete changed[k];
+    delete rewritten[k];
+    if (!same) Object.assign(changed, { [k]: seen[k] });
+    else if (seen[k] !== base[k]) rewritten[k] = { text: String(seen[k]), of: base[k] };
+  }
+  return { changed, rewritten };
 }
 
 export function validateForm(v: EntryFormValues): FormErrors {

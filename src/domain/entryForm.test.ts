@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { editForm, emptyForm, fromEntry, toEntry, validateForm, type EntryFormValues } from './entryForm';
+import { NO_EDITS, editForm, emptyForm, formValues, fromEntry, toEntry, validateForm, type EntryFormValues } from './entryForm';
 import type { Entry } from './types';
 
 const NOW = '2026-11-11T10:00:00.000Z';
@@ -88,19 +88,32 @@ describe('validateForm', () => {
 describe('editForm', () => {
   const base = fromEntry(existing);
 
+  /** The same entry after another tab renamed it and raised its price. */
+  const stored = { ...base, name: 'Home', amount: '1000,00', notes: 'New lease' };
+
   it('keeps only what was changed, and nothing once it is changed back', () => {
-    const renamed = editForm(base, {}, 'name', 'Flat');
-    expect(renamed).toEqual({ name: 'Flat' });
-    expect(editForm(base, renamed, 'notes', 'Water included')).toEqual({ name: 'Flat', notes: 'Water included' });
-    expect(editForm(base, renamed, 'name', base.name)).toEqual({});
+    const renamed = editForm(base, NO_EDITS, 'name', 'Flat');
+    expect(formValues(stored, renamed)).toEqual({ ...stored, name: 'Flat' });
+    expect(formValues(stored, editForm(base, renamed, 'name', base.name))).toEqual(stored);
   });
 
   it('holds amount and frequency together', () => {
-    const typed = editForm(base, {}, 'amount', '950');
-    expect(typed).toEqual({ amount: '950', frequency: 'monthly' });
-    const yearly = editForm(base, {}, 'frequency', 'yearly');
-    expect(yearly).toEqual({ amount: '900,00', frequency: 'yearly' });
-    expect(editForm(base, yearly, 'frequency', 'monthly')).toEqual({});
+    const typed = editForm(base, NO_EDITS, 'amount', '950');
+    expect(formValues({ ...stored, frequency: 'yearly' }, typed)).toMatchObject({ amount: '950', frequency: 'monthly' });
+    const yearly = editForm(base, NO_EDITS, 'frequency', 'yearly');
+    expect(formValues(stored, yearly)).toMatchObject({ amount: '900,00', frequency: 'yearly' });
+    expect(formValues(stored, editForm(base, yearly, 'frequency', 'monthly'))).toEqual(stored);
+  });
+
+  it('shows another way of writing the same value, but does not count it as a change', () => {
+    for (const [key, text] of [['amount', '900'], ['name', 'Rent '], ['notes', ' ']] as const) {
+      const edits = editForm(base, NO_EDITS, key, text);
+      expect(formValues(base, edits)[key]).toBe(text); // the text stays as typed
+      expect(formValues(stored, edits)).toEqual(stored); // but never undoes a change made elsewhere
+    }
+    // Something real typed on top of it does count.
+    const real = editForm(base, editForm(base, NO_EDITS, 'amount', '900'), 'amount', '9000');
+    expect(formValues(stored, real).amount).toBe('9000');
   });
 });
 
