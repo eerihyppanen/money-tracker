@@ -21,8 +21,12 @@ const MONTHS_PER_STEP: Record<Exclude<Frequency, 'weekly' | 'one-time'>, number>
   yearly: 12,
 };
 
-/** What a payment on `date` costs: the earlier price that applied then, or else the latest one. */
+/**
+ * What a payment on `date` costs: the earlier price that applied then, or else the latest one.
+ * A one-time entry has just one payment, so just one price.
+ */
 export function amountOn(entry: Entry, date: ISODate): number {
+  if (entry.frequency === 'one-time') return entry.amountCents;
   return entry.earlierPrices?.find((p) => date < p.until)?.amountCents ?? entry.amountCents;
 }
 
@@ -125,7 +129,7 @@ export function occurrencesInRange(entry: Entry, from: ISODate, to: ISODate): Ch
 
   if (entry.frequency === 'one-time') {
     const d = entry.nextDueDate;
-    return d >= lower && d <= upper ? [{ entry, date: d, amountCents: entry.amountCents }] : [];
+    return d >= lower && d <= upper ? [{ entry, date: d, amountCents: amountOn(entry, d) }] : [];
   }
 
   const charges: Charge[] = [];

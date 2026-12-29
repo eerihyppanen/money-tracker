@@ -12,7 +12,12 @@ import {
   type Frequency,
 } from './types';
 
-export const BACKUP_VERSION = 1;
+/**
+ * Raise this whenever entries gain a field that changes what they mean: an older app then refuses
+ * the file ("update the app") instead of quietly dropping the field. Older versions still import.
+ * 1: the first format, later also `skipped`. 2: `earlierPrices`.
+ */
+export const BACKUP_VERSION = 2;
 const APP_ID = 'money-tracker';
 
 export interface BackupData {
@@ -91,7 +96,8 @@ function cleanEntry(e: Raw): Entry {
   };
   if (e.endDate !== undefined) entry.endDate = e.endDate as string;
   if (e.notes !== undefined) entry.notes = e.notes as string;
-  if (e.earlierPrices !== undefined) {
+  // A one-time entry has just one payment, so a price history means nothing there.
+  if (e.earlierPrices !== undefined && e.frequency !== 'one-time') {
     entry.earlierPrices = (e.earlierPrices as Raw[]).map((p) => ({
       amountCents: p.amountCents as number,
       until: p.until as string,

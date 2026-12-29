@@ -635,6 +635,23 @@ describe('changing a price', () => {
     expect(await payments('2026-11')).toContain('−1 000,00 €');
   });
 
+  it('keeps past payments when the bill is also ended before its next payment', async () => {
+    await repository.putEntry(entry({}));
+    const user = await editAmount('1000');
+    fireEvent.change(screen.getByLabelText('New amount from'), { target: { value: '2026-11-01' } });
+    fireEvent.change(screen.getByLabelText('Ends (optional)'), { target: { value: '2026-11-30' } });
+    expect(screen.getByRole('radio', { name: 'From a date' })).toBeChecked();
+    expect(screen.getByLabelText('New amount from')).toHaveValue('2026-11-01');
+    expect(screen.queryByText(/No payments are left/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('New amount from'), { target: { value: '2026-11-02' } });
+    expect(screen.getByText(/No payments are left from this date on, so nothing changes\./)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('New amount from'), { target: { value: '2026-11-01' } });
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByText('Rent');
+    expect(await payments('2026-10')).toContain('−950,00 €');
+    expect(await payments('2026-11')).toContain('−1 000,00 €');
+  });
+
   it('asks for a date rather than saving without one, and copes with a half-filled form', async () => {
     await repository.putEntry(entry({}));
     const user = await editAmount('1000');

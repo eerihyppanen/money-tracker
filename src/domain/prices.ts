@@ -44,6 +44,8 @@ export interface PriceChoice {
   from: ISODate;
   /** The price payments before `from` keep. */
   keeps: number;
+  /** Whether any payment falls on or after `from`; if not, the new price changes nothing. */
+  reaches: boolean;
   /** When the latest price began, i.e. what a correction covers; null for every payment. */
   since: ISODate | null;
 }
@@ -53,9 +55,10 @@ export interface PriceChoice {
  * current one and `opened` the one the form started from: an amount the user didn't touch keeps
  * whatever is stored now, so a price saved in another tab isn't undone.
  *
- * By default a new amount starts with the next payment; if nothing has been paid yet, or nothing
- * is left to pay, it is a correction. A new frequency drops the history: prices are per payment,
- * and the rhythm of the past changes with it.
+ * By default a new amount starts with the next payment, or today if none is left. Only an entry
+ * with no payments so far defaults to a correction: rewriting payments already made must always
+ * be the user's own choice, never a side effect of editing another field. A new frequency drops
+ * the history: prices are per payment, and the rhythm of the past changes with it.
  */
 export function resolvePrice(
   draft: Entry,
@@ -79,13 +82,14 @@ export function resolvePrice(
   const saved = recordSkipped(rollForward(before, today), today);
   const next = nextPayment(saved, today);
   const first = nextPayment(saved, saved.startDate);
-  const paidBefore = next !== null && first !== null && first < next;
-  const mode = form.mode ?? (paidBefore ? 'from' : 'correct');
+  const hasPast = first !== null && (next === null || first < next);
+  const mode = form.mode ?? (hasPast || form.from !== undefined ? 'from' : 'correct');
   const from = form.from ?? next ?? today;
   const choice: PriceChoice = {
     mode,
     from,
     keeps: from === '' ? before.amountCents : amountOn(before, addDays(from, -1)),
+    reaches: from === '' || nextPayment(saved, from) !== null,
     since: before.earlierPrices?.at(-1)?.until ?? null,
   };
   if (mode === 'from' && from === '') return { entry: before, choice }; // date still being picked

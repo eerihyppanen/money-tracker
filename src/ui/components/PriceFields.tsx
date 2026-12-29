@@ -35,7 +35,11 @@ export function PriceChangeFields({
           label="New amount from"
           htmlFor="priceFrom"
           error={error}
-          hint={`Payments before this stay at ${formatCents(choice.keeps)}.`}
+          hint={
+            choice.reaches
+              ? `Payments before this stay at ${formatCents(choice.keeps)}.`
+              : 'No payments are left from this date on, so nothing changes.'
+          }
         >
           <input
             id="priceFrom"

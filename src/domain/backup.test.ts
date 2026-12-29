@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backupReminder, createBackup, parseBackup, toCSV, validateCategoryName } from './backup';
+import { BACKUP_VERSION, backupReminder, createBackup, parseBackup, toCSV, validateCategoryName } from './backup';
 import { DEFAULT_CATEGORIES, type Category, type Entry } from './types';
 
 function entry(overrides: Partial<Entry> = {}): Entry {
@@ -30,7 +30,7 @@ describe('createBackup / parseBackup', () => {
   });
 
   it('labels the file with the app, a version and the export time', () => {
-    expect(createBackup(data, 'NOW')).toMatchObject({ app: 'money-tracker', version: 1, exportedAt: 'NOW' });
+    expect(createBackup(data, 'NOW')).toMatchObject({ app: 'money-tracker', version: 2, exportedAt: 'NOW' });
   });
 
   it('rejects text that is not JSON', () => {
@@ -42,8 +42,14 @@ describe('createBackup / parseBackup', () => {
   });
 
   it('rejects a backup from a newer version', () => {
-    const json = JSON.stringify({ ...createBackup(data, 'NOW'), version: 2 });
+    const json = JSON.stringify({ ...createBackup(data, 'NOW'), version: BACKUP_VERSION + 1 });
     expect(parseBackup(json)).toMatchObject({ ok: false, error: expect.stringContaining('newer version') });
+  });
+
+  it('still reads version 1, from before earlier prices', () => {
+    // Version 2 makes an app that doesn't know earlier prices refuse the file, not drop them.
+    const json = JSON.stringify({ ...createBackup(data, 'NOW'), version: 1 });
+    expect(parseBackup(json)).toEqual({ ok: true, data, warnings: [] });
   });
 
   it('names the broken entry and field', () => {
@@ -86,6 +92,12 @@ describe('earlier prices in backups', () => {
     const raised = entry({ earlierPrices: history });
     const result = parseBackup(JSON.stringify(createBackup({ entries: [raised], categories: DEFAULT_CATEGORIES }, 'NOW')));
     expect(result).toMatchObject({ ok: true, data: { entries: [raised] } });
+  });
+
+  it('drops them from a one-time entry, which has just one payment', () => {
+    const odd = entry({ frequency: 'one-time', earlierPrices: history });
+    const result = parseBackup(JSON.stringify(createBackup({ entries: [odd], categories: DEFAULT_CATEGORIES }, 'NOW')));
+    expect(result.ok && result.data.entries[0]).toEqual(entry({ frequency: 'one-time' }));
   });
 
   it('rejects broken lists and drops anything extra in them', () => {

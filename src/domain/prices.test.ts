@@ -43,6 +43,14 @@ describe('amounts by date', () => {
     ]);
   });
 
+  it('gives a one-time payment its one amount everywhere', () => {
+    // Can't be made in the app, but a backup file could hold it.
+    const odd = rent({ ...raised, frequency: 'one-time', nextDueDate: '2026-12-10', startDate: '2026-12-10' });
+    expect(amountOn(odd, '2026-12-10')).toBe(100000);
+    expect(currentAmount(odd, TODAY)).toBe(100000);
+    expect(monthSummary([odd], 2026, 12).expenseCents).toBe(100000);
+  });
+
   it('leaves past months alone when a price goes up', () => {
     expect(monthSummary([raised], 2026, 12).expenseCents).toBe(95000);
     expect(monthSummary([raised], 2027, 1).expenseCents).toBe(100000);
@@ -100,7 +108,7 @@ describe('resolvePrice', () => {
 
   it('starts a new price from the next payment by default', () => {
     const { choice, entry } = save(rent(), { amount: '1000' });
-    expect(choice).toEqual({ mode: 'from', from: '2027-01-01', keeps: 95000, since: null });
+    expect(choice).toEqual({ mode: 'from', from: '2027-01-01', keeps: 95000, reaches: true, since: null });
     expect(entry).toMatchObject({ amountCents: 100000, earlierPrices: raised.earlierPrices });
   });
 
@@ -119,6 +127,22 @@ describe('resolvePrice', () => {
     expect(corrected.choice?.since).toBe('2027-01-01');
     expect(corrected.entry).toMatchObject({ amountCents: 101000, earlierPrices: raised.earlierPrices });
     expect(save(raised, {}, { removed: ['2027-01-01'] }).entry).not.toHaveProperty('earlierPrices');
+  });
+
+  it('never switches to correcting the past by itself once something has been paid', () => {
+    // Ending the bill before its next payment leaves nothing for the new price to start with.
+    const ending = { amount: '1000', endDate: '2026-12-31' };
+    for (const price of [{}, { from: '2026-12-01' }]) {
+      const { choice, entry } = save(rent(), ending, price);
+      expect(choice?.mode).toBe('from');
+      expect(monthSummary([entry], 2026, 6).expenseCents).toBe(95000);
+    }
+    expect(monthSummary([save(rent(), ending, { from: '2026-12-01' }).entry], 2026, 12).expenseCents).toBe(100000);
+    // From today on there is nothing left to charge, and the form has to say so.
+    expect(save(rent(), ending).choice).toMatchObject({ from: TODAY, reaches: false });
+    expect(save(rent(), ending, { from: '2026-12-01' }).choice?.reaches).toBe(true);
+    // Correcting is still there when it is chosen, also after picking a date.
+    expect(save(rent(), ending, { mode: 'correct', from: '2026-12-01' }).choice?.mode).toBe('correct');
   });
 
   it('drops the history when the frequency changes, since the prices were per payment', () => {
