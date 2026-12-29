@@ -96,9 +96,9 @@ describe('changePrice', () => {
 });
 
 describe('resolvePrice', () => {
-  /** What saving the edit form gives, for changes to an entry opened as `opened`. */
-  const save = (opened: Entry, form: Partial<ReturnType<typeof fromEntry>>, price: PriceForm = {}, stored = opened) =>
-    resolvePrice(toEntry({ ...fromEntry(opened), ...form }, stored, 'NOW', () => 'new'), stored, opened, price, TODAY);
+  /** What saving the edit form gives, for these changes to a stored entry. */
+  const save = (stored: Entry, form: Partial<ReturnType<typeof fromEntry>>, price: PriceForm = {}) =>
+    resolvePrice(toEntry({ ...fromEntry(stored), ...form }, stored, 'NOW', () => 'new'), stored, price, TODAY);
 
   it('asks nothing while the amount is unchanged, and keeps the history', () => {
     const { choice, entry } = save(raised, { name: 'Flat' });
@@ -139,7 +139,11 @@ describe('resolvePrice', () => {
     }
     expect(monthSummary([save(rent(), ending, { from: '2026-12-01' }).entry], 2026, 12).expenseCents).toBe(100000);
     // From today on there is nothing left to charge, and the form has to say so.
-    expect(save(rent(), ending).choice).toMatchObject({ from: TODAY, reaches: false });
+    const nothingLeft = save(rent(), ending);
+    expect(nothingLeft.choice).toMatchObject({ from: TODAY, reaches: false });
+    // "Nothing changes" includes the price shown in lists, averages and the CSV.
+    expect(nothingLeft.entry).toEqual(rent({ endDate: '2026-12-31' }));
+    expect(averageMonth([nothingLeft.entry], TODAY).expenseCents).toBe(95000);
     expect(save(rent(), ending, { from: '2026-12-01' }).choice?.reaches).toBe(true);
     // Correcting is still there when it is chosen, also after picking a date.
     expect(save(rent(), ending, { mode: 'correct', from: '2026-12-01' }).choice?.mode).toBe('correct');
@@ -150,12 +154,5 @@ describe('resolvePrice', () => {
     expect(choice).toBeNull();
     expect(entry.amountCents).toBe(1200000);
     expect(entry).not.toHaveProperty('earlierPrices');
-  });
-
-  it('keeps a price saved in another tab while this form was open', () => {
-    // Opened at 950 €; another tab raised it. Only the name is changed here.
-    const { choice, entry } = save(rent(), { name: 'Flat' }, {}, raised);
-    expect(choice).toBeNull();
-    expect(entry).toMatchObject({ name: 'Flat', amountCents: 100000, earlierPrices: raised.earlierPrices });
   });
 });

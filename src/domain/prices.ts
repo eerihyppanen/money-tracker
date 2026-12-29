@@ -51,9 +51,8 @@ export interface PriceChoice {
 }
 
 /**
- * Works out an edited entry's prices. `draft` is the entry built from the form, `stored` the
- * current one and `opened` the one the form started from: an amount the user didn't touch keeps
- * whatever is stored now, so a price saved in another tab isn't undone.
+ * Works out an edited entry's prices. `draft` is the entry built from the form and `stored` the
+ * current one; fields nobody edited are the same in both (see editForm).
  *
  * By default a new amount starts with the next payment, or today if none is left. Only an entry
  * with no payments so far defaults to a correction: rewriting payments already made must always
@@ -63,13 +62,12 @@ export interface PriceChoice {
 export function resolvePrice(
   draft: Entry,
   stored: Entry,
-  opened: Entry,
   form: PriceForm,
   today: ISODate,
 ): { entry: Entry; choice: PriceChoice | null } {
-  const typed = draft.amountCents === opened.amountCents ? stored.amountCents : draft.amountCents;
+  const typed = draft.amountCents;
   if (draft.frequency === 'one-time' || draft.frequency !== stored.frequency) {
-    return { entry: withHistory({ ...draft, amountCents: typed }, []), choice: null };
+    return { entry: withHistory(draft, []), choice: null };
   }
 
   const before = withoutPrices(
@@ -92,6 +90,8 @@ export function resolvePrice(
     reaches: from === '' || nextPayment(saved, from) !== null,
     since: before.earlierPrices?.at(-1)?.until ?? null,
   };
-  if (mode === 'from' && from === '') return { entry: before, choice }; // date still being picked
+  // Still picking a date, or no payment left to charge the new price: it would never apply, so
+  // recording it would only show a price nobody pays in lists, averages and the CSV.
+  if (mode === 'from' && (from === '' || !choice.reaches)) return { entry: before, choice };
   return { entry: changePrice(before, typed, mode === 'from' ? { kind: 'from', date: from } : { kind: 'correct' }), choice };
 }

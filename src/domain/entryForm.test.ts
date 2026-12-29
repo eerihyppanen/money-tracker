@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyForm, fromEntry, toEntry, validateForm, type EntryFormValues } from './entryForm';
+import { editForm, emptyForm, fromEntry, toEntry, validateForm, type EntryFormValues } from './entryForm';
 import type { Entry } from './types';
 
 const NOW = '2026-11-11T10:00:00.000Z';
@@ -82,6 +82,25 @@ describe('validateForm', () => {
     expect(
       validateForm(form({ frequency: 'one-time', startDate: '', endDate: '2000-01-01' })),
     ).toEqual({});
+  });
+});
+
+describe('editForm', () => {
+  const base = fromEntry(existing);
+
+  it('keeps only what was changed, and nothing once it is changed back', () => {
+    const renamed = editForm(base, {}, 'name', 'Flat');
+    expect(renamed).toEqual({ name: 'Flat' });
+    expect(editForm(base, renamed, 'notes', 'Water included')).toEqual({ name: 'Flat', notes: 'Water included' });
+    expect(editForm(base, renamed, 'name', base.name)).toEqual({});
+  });
+
+  it('holds amount and frequency together', () => {
+    const typed = editForm(base, {}, 'amount', '950');
+    expect(typed).toEqual({ amount: '950', frequency: 'monthly' });
+    const yearly = editForm(base, {}, 'frequency', 'yearly');
+    expect(yearly).toEqual({ amount: '900,00', frequency: 'yearly' });
+    expect(editForm(base, yearly, 'frequency', 'monthly')).toEqual({});
   });
 });
 

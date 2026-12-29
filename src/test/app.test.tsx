@@ -665,6 +665,39 @@ describe('changing a price', () => {
     expect(screen.queryByLabelText('New amount from')).not.toBeInTheDocument();
   });
 
+  /** Another tab saves to the shared database, and this one reloads. */
+  async function otherTabSaves(changed: Entry, ready: () => void) {
+    await repository.putEntry(changed);
+    fireEvent.focus(window);
+    await waitFor(ready);
+  }
+  const yearly = entry({ amountCents: 120000, frequency: 'yearly' });
+
+  it('follows another tab in every field that was not edited here', async () => {
+    await repository.putEntry(entry({ amountCents: 10000 }));
+    const user = await openApp('#/entry/rent');
+    await user.clear(screen.getByLabelText('Name'));
+    await user.type(screen.getByLabelText('Name'), 'Flat');
+    // 100 € a month becomes 1 200 € a year elsewhere: the two must not be mixed.
+    await otherTabSaves(yearly, () => expect(screen.getByLabelText('How often')).toHaveValue('yearly'));
+    expect(screen.getByLabelText('Amount')).toHaveValue('1200,00');
+    expect(screen.getByLabelText('Name')).toHaveValue('Flat');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByText('Flat');
+    expect((await repository.listEntries())[0]).toMatchObject({ name: 'Flat', amountCents: 120000, frequency: 'yearly' });
+  });
+
+  it('keeps an edited amount together with the frequency it was typed for', async () => {
+    await repository.putEntry(entry({ amountCents: 10000 }));
+    const user = await editAmount('110');
+    await otherTabSaves({ ...yearly, name: 'Flat' }, () => expect(screen.getByLabelText('Name')).toHaveValue('Flat'));
+    expect(screen.getByLabelText('Amount')).toHaveValue('110');
+    expect(screen.getByLabelText('How often')).toHaveValue('monthly');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByText('Flat');
+    expect((await repository.listEntries())[0]).toMatchObject({ amountCents: 11000, frequency: 'monthly' });
+  });
+
   it('warns that a new frequency removes the earlier prices', async () => {
     await repository.putEntry(entry({ amountCents: 100000, earlierPrices: [{ amountCents: 95000, until: '2026-12-01' }] }));
     const user = await openApp('#/entry/rent');

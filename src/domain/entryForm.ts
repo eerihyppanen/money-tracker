@@ -55,6 +55,31 @@ export function fromEntry(entry: Entry): EntryFormValues {
   };
 }
 
+/** The fields a person changed on the form. The rest keep following the stored entry. */
+export type FormEdits = Partial<EntryFormValues>;
+
+/**
+ * Records one edit on top of `base`, the form values of the entry as stored now. Only edits are
+ * kept, so when the entry changes underneath (another tab, a due date rolling past midnight),
+ * every other field shows and saves the new value rather than an old copy.
+ *
+ * Amount and frequency count as one edit: an amount means nothing without how often it is paid,
+ * so 100 a month must never be combined with a yearly frequency saved elsewhere, or the reverse.
+ */
+export function editForm<K extends keyof EntryFormValues>(
+  base: EntryFormValues,
+  edits: FormEdits,
+  key: K,
+  value: EntryFormValues[K],
+): FormEdits {
+  const next: FormEdits = { ...edits, [key]: value };
+  const unit: (keyof EntryFormValues)[] = key === 'amount' || key === 'frequency' ? ['amount', 'frequency'] : [key];
+  const seen = { ...base, ...next };
+  if (unit.every((k) => seen[k] === base[k])) for (const k of unit) delete next[k]; // changed back
+  else if (unit.length > 1) Object.assign(next, { amount: seen.amount, frequency: seen.frequency });
+  return next;
+}
+
 export function validateForm(v: EntryFormValues): FormErrors {
   const errors: FormErrors = {};
   if (v.name.trim() === '') errors.name = 'Enter a name.';

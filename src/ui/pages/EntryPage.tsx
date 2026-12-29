@@ -4,11 +4,13 @@ import { useData } from '../../data/dataContext';
 import { newId } from '../../data/ids';
 import { isValidISO } from '../../domain/dates';
 import {
+  editForm,
   emptyForm,
   fromEntry,
   toEntry,
   validateForm,
   type EntryFormValues,
+  type FormEdits,
   type FormErrors,
 } from '../../domain/entryForm';
 import { formatCents, parseAmount } from '../../domain/format';
@@ -53,23 +55,22 @@ function EntryForm({ original, onDeleting }: { original?: Entry; onDeleting: (bu
   const showUndo = useUndo();
   const navigate = useNavigate();
   const location = useLocation();
-  const [values, setValues] = useState<EntryFormValues>(() =>
-    original ? fromEntry(original) : emptyForm(today),
-  );
+  // `original` follows every stored change, and so do the fields that weren't edited here.
+  const base = original ? fromEntry(original) : emptyForm(today);
+  const [edits, setEdits] = useState<FormEdits>({});
+  const values: EntryFormValues = { ...base, ...edits };
   const [errors, setErrors] = useState<FormErrors>({});
   const [price, setPrice] = useState<PriceForm>({});
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
-  /** The entry as it was when this form opened (`original` follows later updates). */
-  const [opened] = useState(original);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const set =<K extends keyof EntryFormValues>(key: K, value: EntryFormValues[K]) => {
-    const next = { ...values, [key]: value };
-    setValues(next);
+  const set = <K extends keyof EntryFormValues>(key: K, value: EntryFormValues[K]) => {
+    const next = editForm(base, edits, key, value);
+    setEdits(next);
     // After the first save attempt, re-check as the user fixes things.
-    if (submitted) setErrors(validateForm(next));
+    if (submitted) setErrors(validateForm({ ...base, ...next }));
   };
 
   const goBack = () => (location.key !== 'default' ? navigate(-1) : navigate('/list'));
@@ -77,28 +78,22 @@ function EntryForm({ original, onDeleting }: { original?: Entry; onDeleting: (bu
   const oneTime = values.frequency === 'one-time';
   const cents = parseAmount(values.amount);
 
-  // The stored due date moves forward by itself (e.g. past midnight while this form is open).
-  // If the date field wasn't edited, use the current stored date, so the payment day is kept.
-  const dateUntouched = original && opened && values.nextDueDate === opened.nextDueDate;
-  const current = dateUntouched ? { ...values, nextDueDate: original.nextDueDate } : values;
-
   /** The entry this form would save, with its prices worked out. New entries have one price. */
   const build = (v: EntryFormValues) => {
     const draft = toEntry(v, original, new Date().toISOString(), () => newId());
-    return original && opened ? resolvePrice(draft, original, opened, price, today) : { entry: draft, choice: null };
+    return original ? resolvePrice(draft, original, price, today) : { entry: draft, choice: null };
   };
   // What to ask about a changed amount, shown while typing: fields that aren't filled in
   // properly yet count as unchanged.
-  const choice =
-    original && opened
-      ? build({
-          ...current,
-          amount: cents ? values.amount : fromEntry(opened).amount,
-          nextDueDate: isValidISO(current.nextDueDate) ? current.nextDueDate : original.nextDueDate,
-          startDate: isValidISO(values.startDate) ? values.startDate : original.startDate,
-          endDate: values.endDate === '' || isValidISO(values.endDate) ? values.endDate : '',
-        }).choice
-      : null;
+  const choice = original
+    ? build({
+        ...values,
+        amount: cents ? values.amount : base.amount,
+        nextDueDate: isValidISO(values.nextDueDate) ? values.nextDueDate : base.nextDueDate,
+        startDate: isValidISO(values.startDate) ? values.startDate : base.startDate,
+        endDate: values.endDate === '' || isValidISO(values.endDate) ? values.endDate : base.endDate,
+      }).choice
+    : null;
   const priceDateMissing = choice?.mode === 'from' && !isValidISO(choice.from);
 
   const history = original?.earlierPrices ?? [];
@@ -113,7 +108,7 @@ function EntryForm({ original, onDeleting }: { original?: Entry; onDeleting: (bu
     if (Object.keys(found).length > 0 || priceDateMissing) return;
     setSaving(true);
     try {
-      await saveEntry(build(current).entry);
+      await saveEntry(build(values).entry);
       goBack();
     } finally {
       setSaving(false);
