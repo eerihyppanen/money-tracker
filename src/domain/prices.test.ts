@@ -123,7 +123,7 @@ describe('resolvePrice', () => {
       { amountCents: 95000, until: '2026-07-01' },
     ]);
     expect(save(rent(), { amount: '1000' }, { mode: 'correct' }).entry).not.toHaveProperty('earlierPrices');
-    const corrected = save(raised, { amount: '1010' }, { mode: 'correct' });
+    const corrected = save(raised, { amount: '1010' }, { mode: 'correct', since: '2027-01-01' });
     expect(corrected.choice?.since).toBe('2027-01-01');
     expect(corrected.entry).toMatchObject({ amountCents: 101000, earlierPrices: raised.earlierPrices });
     expect(save(raised, {}, { removed: ['2027-01-01'] }).entry).not.toHaveProperty('earlierPrices');
@@ -155,6 +155,24 @@ describe('resolvePrice', () => {
     expect(save(raised, { amount: '1050' }, { from: '2027-02-01' }).choice).toMatchObject({ keeps: null, replaces: false });
     // From June 2026 on, the change recorded for 1.1.2027 no longer applies.
     expect(save(raised, { amount: '1050' }, { from: '2026-06-01' }).choice).toMatchObject({ keeps: 95000, replaces: true });
+  });
+
+  it('drops a chosen correction when it would no longer cover the same payments', () => {
+    // "Since 1.1.2027" was chosen, then another tab removed the earlier price.
+    const now = rent({ amountCents: 100000 });
+    const { choice, entry } = save(now, { amount: '1010' }, { mode: 'correct', since: '2027-01-01' });
+    expect(choice).toMatchObject({ mode: 'from', since: null });
+    expect(monthSummary([entry], 2026, 12).expenseCents).toBe(100000);
+    // The other way round: "All payments" was chosen, then a price change was saved elsewhere.
+    expect(save(raised, { amount: '1010' }, { mode: 'correct', since: null }).choice?.mode).toBe('from');
+  });
+
+  it('waits for a real date', () => {
+    for (const from of ['', '12027-01-01']) {
+      const { choice, entry } = save(rent(), { amount: '1000' }, { from });
+      expect(choice?.mode).toBe('from');
+      expect(entry).toEqual(rent());
+    }
   });
 
   it('drops the history when the frequency changes, since the prices were per payment', () => {

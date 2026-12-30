@@ -497,6 +497,22 @@ describe('nextPayment agrees with the calendar', () => {
   });
 });
 
+describe('the last day of the calendar', () => {
+  // Dates are compared as text, where '10000-01-01' would come before '9999-12-31'.
+  const end = '9999-12-31';
+  const frequencies = ['weekly', 'monthly', 'quarterly', 'semi-annually', 'yearly'] as const;
+
+  it('stops there instead of looping for ever', () => {
+    for (const frequency of frequencies) {
+      const e = entry({ frequency, nextDueDate: '2026-12-01' });
+      expect(nextPayment(e, end), frequency).toBeNull();
+      expect(monthSummary([e], 9999, 12).charges.every((c) => c.date.startsWith('9999-12-')), frequency).toBe(true);
+      expect(nextPayment(entry({ frequency, nextDueDate: end, startDate: end }), TODAY), frequency).toBe(end);
+    }
+    expect(monthSummary([entry({ nextDueDate: '2026-12-01' })], 9999, 12).charges.map((c) => c.date)).toEqual(['9999-12-01']);
+  });
+});
+
 describe('payments left out by a due date set further ahead', () => {
   // A bill on the 20th, saved on 11.11. with its next due date set to 20.12.
   const later = recordSkipped(entry({ nextDueDate: '2026-12-20', startDate: '2026-11-01' }), TODAY);

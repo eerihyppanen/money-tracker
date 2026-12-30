@@ -722,6 +722,18 @@ describe('changing a price', () => {
     expect((await repository.listEntries())[0]).toMatchObject({ amountCents: 11000, frequency: 'monthly' });
   });
 
+  it('goes back to a date when a chosen correction would reach further than it said', async () => {
+    const raised = entry({ amountCents: 100000, earlierPrices: [{ amountCents: 95000, until: '2026-10-01' }] });
+    await repository.putEntry(raised);
+    const user = await editAmount('1010');
+    await user.click(screen.getByRole('radio', { name: 'Since 1.10.2026' }));
+    expect(screen.getByRole('radio', { name: 'Since 1.10.2026' })).toBeChecked();
+    await otherTabSaves(entry({ amountCents: 100000 }), () =>
+      expect(screen.getByRole('radio', { name: 'All payments' })).toBeInTheDocument(),
+    );
+    expect(screen.getByRole('radio', { name: 'From a date' })).toBeChecked();
+  });
+
   it('warns that a new frequency removes the earlier prices', async () => {
     await repository.putEntry(entry({ amountCents: 100000, earlierPrices: [{ amountCents: 95000, until: '2026-12-01' }] }));
     const user = await openApp('#/entry/rent');

@@ -33,7 +33,7 @@ export function PriceChangeFields({
           label="Which payments get the new amount?"
           size="sm"
           value={choice.mode}
-          onChange={(mode) => onChange({ mode })}
+          onChange={(mode) => onChange({ mode, since: choice.since })}
           options={[
             { value: 'from', label: 'From a date' },
             { value: 'correct', label: since ? `Since ${since}` : 'All payments' },

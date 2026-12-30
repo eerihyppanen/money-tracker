@@ -1,5 +1,5 @@
 /** Changing what a recurring entry costs without rewriting the payments already made. */
-import { addDays } from './dates';
+import { addDays, isValidISO } from './dates';
 import { amountOn, nextPayment, recordSkipped, rollForward } from './schedule';
 import type { Entry, ISODate } from './types';
 
@@ -33,6 +33,8 @@ export function withoutPrices(entry: Entry, untils: ISODate[]): Entry {
 /** The price part of the edit form. What isn't set follows the defaults in `resolvePrice`. */
 export interface PriceForm {
   mode?: PriceChange['kind'];
+  /** What a chosen correction covered when it was chosen: `PriceChoice.since` at that moment. */
+  since?: ISODate | null;
   from?: ISODate;
   /** Earlier prices taken off the list, by their `until`. */
   removed?: ISODate[];
@@ -60,6 +62,9 @@ export interface PriceChoice {
  * with no payments so far defaults to a correction: rewriting payments already made must always
  * be the user's own choice, never a side effect of editing another field. A new frequency drops
  * the history: prices are per payment, and the rhythm of the past changes with it.
+ *
+ * A chosen correction holds only while it covers the same payments. If the earlier prices change
+ * underneath (another tab, or one removed on the form), it has to be chosen again.
  */
 export function resolvePrice(
   draft: Entry,
@@ -83,19 +88,22 @@ export function resolvePrice(
   const next = nextPayment(saved, today);
   const first = nextPayment(saved, saved.startDate);
   const hasPast = first !== null && (next === null || first < next);
-  const mode = form.mode ?? (hasPast || form.from !== undefined ? 'from' : 'correct');
-  const from = form.from ?? next ?? today;
   const earlier = before.earlierPrices ?? [];
+  const since = earlier.at(-1)?.until ?? null;
+  const chosen = form.mode === 'correct' && (form.since ?? null) !== since ? undefined : form.mode;
+  const mode = chosen ?? (hasPast || form.from !== undefined ? 'from' : 'correct');
+  const from = form.from ?? next ?? today;
+  const dated = isValidISO(from);
   const choice: PriceChoice = {
     mode,
     from,
-    keeps: from === '' || earlier.some((p) => p.until < from) ? null : amountOn(before, addDays(from, -1)),
-    reaches: from === '' || nextPayment(saved, from) !== null,
-    replaces: from !== '' && earlier.some((p) => p.until > from),
-    since: earlier.at(-1)?.until ?? null,
+    keeps: !dated || earlier.some((p) => p.until < from) ? null : amountOn(before, addDays(from, -1)),
+    reaches: !dated || nextPayment(saved, from) !== null,
+    replaces: dated && earlier.some((p) => p.until > from),
+    since,
   };
   // Still picking a date, or no payment left to charge the new price: it would never apply, so
   // recording it would only show a price nobody pays in lists, averages and the CSV.
-  if (mode === 'from' && (from === '' || !choice.reaches)) return { entry: before, choice };
+  if (mode === 'from' && (!dated || !choice.reaches)) return { entry: before, choice };
   return { entry: changePrice(before, typed, mode === 'from' ? { kind: 'from', date: from } : { kind: 'correct' }), choice };
 }

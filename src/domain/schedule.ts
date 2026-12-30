@@ -77,9 +77,17 @@ export function addInterval(
   return addMonths(date, MONTHS_PER_STEP[frequency] * steps, anchorDay);
 }
 
+/**
+ * Stands for any date after 9999-12-31, the last one the app can hold. Dates are compared as
+ * text, where '10000-01-01' would come *before* '9999-12-31' and searches would never end; this
+ * sorts after every real date. It never leaves this file.
+ */
+const BEYOND: ISODate = '9999-99-99';
+
 /** The k-th occurrence counted from the entry's next due date (k may be negative). */
 function occurrence(entry: Entry, k: number): ISODate {
-  return addInterval(entry.nextDueDate, entry.frequency, entry.anchorDay, k);
+  const date = addInterval(entry.nextDueDate, entry.frequency, entry.anchorDay, k);
+  return date.length > BEYOND.length ? BEYOND : date;
 }
 
 /** Smallest k such that occurrence(k) >= date. Only for recurring entries. */
@@ -313,5 +321,6 @@ export function nextPayment(entry: Entry, today: ISODate): ISODate | null {
   let k = firstIndexOnOrAfter(entry, maxDate(today, entry.startDate));
   while (isSkipped(entry, occurrence(entry, k))) k++;
   const next = occurrence(entry, k);
+  if (next === BEYOND) return null;
   return entry.endDate !== undefined && next > entry.endDate ? null : next;
 }
