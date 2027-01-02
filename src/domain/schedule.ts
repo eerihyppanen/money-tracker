@@ -175,12 +175,10 @@ export function pausedDay(entry: Entry): ISODate | null {
 export function recordPause(draft: Entry, stored: Entry, today: ISODate): Entry {
   const { pausedOn: _, ...entry } = draft;
   const since = pausedDay(stored);
-  if (!entry.active) {
-    const day = stored.active ? today : since;
-    return day === null ? entry : { ...entry, pausedOn: day };
-  }
+  // An unknown day is stored as such: this save's own date must not be taken for it later.
+  if (!entry.active) return { ...entry, pausedOn: stored.active ? today : since };
   if (stored.active) return entry;
-  const from = since === null ? stored.startDate : addDays(since, 1);
+  const from = since === null ? entry.startDate : addDays(since, 1);
   return from < today ? { ...entry, skipped: [...(entry.skipped ?? []), { from, to: today }] } : entry;
 }
 

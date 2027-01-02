@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useData } from '../../data/dataContext';
 import { newId } from '../../data/ids';
-import { isValidISO } from '../../domain/dates';
+import { isValidISO, todayISO } from '../../domain/dates';
 import {
   NO_EDITS,
   editForm,
@@ -18,7 +18,7 @@ import {
 import { formatCents, formatDate, parseAmount } from '../../domain/format';
 import { resolvePrice, type PriceForm } from '../../domain/prices';
 import { monthlyEquivalent, pausedDay, recordPause, yearlyEquivalent } from '../../domain/schedule';
-import { FREQUENCIES, FREQUENCY_LABELS, type Entry } from '../../domain/types';
+import { FREQUENCIES, FREQUENCY_LABELS, type Entry, type ISODate } from '../../domain/types';
 import { Field, inputClass, Segmented } from '../components/form';
 import { PageHeader } from '../components/PageHeader';
 import { EarlierPrices, PriceChangeFields } from '../components/PriceFields';
@@ -56,7 +56,8 @@ export function EntryPage() {
 /** What the Paused box means for this entry as it is now ticked. */
 function pauseHint(original: Entry, active: boolean, oneTime: boolean): string {
   const since = pausedDay(original);
-  if (original.active || since === null) return 'Nothing more is charged until you turn it back on. Past payments stay.';
+  if (original.active) return 'Nothing more is charged until you turn it back on. Past payments stay.';
+  if (since === null) return 'Nothing is charged until you turn it back on.';
   if (active && oneTime) return 'Back on. It counts on its due date.';
   return active
     ? `Back on from today. Nothing is charged for the time since ${formatDate(since)}.`
@@ -95,22 +96,26 @@ function EntryForm({ original, onDeleting }: { original?: Entry; onDeleting: (bu
   const cents = parseAmount(values.amount);
 
   /** The entry this form would save, with its pause and prices worked out. New entries have neither. */
-  const build = (v: EntryFormValues) => {
+  const build = (v: EntryFormValues, day: ISODate, prices: PriceForm) => {
     const draft = toEntry(v, original, new Date().toISOString(), () => newId());
     return original
-      ? resolvePrice(recordPause(draft, original, today), original, price, today)
+      ? resolvePrice(recordPause(draft, original, day), original, prices, day)
       : { entry: draft, choice: null };
   };
   // What to ask about a changed amount, shown while typing: fields that aren't filled in
   // properly yet count as unchanged.
   const choice = original
-    ? build({
-        ...values,
-        amount: cents ? values.amount : base.amount,
-        nextDueDate: isValidISO(values.nextDueDate) ? values.nextDueDate : base.nextDueDate,
-        startDate: isValidISO(values.startDate) ? values.startDate : base.startDate,
-        endDate: values.endDate === '' || isValidISO(values.endDate) ? values.endDate : base.endDate,
-      }).choice
+    ? build(
+        {
+          ...values,
+          amount: cents ? values.amount : base.amount,
+          nextDueDate: isValidISO(values.nextDueDate) ? values.nextDueDate : base.nextDueDate,
+          startDate: isValidISO(values.startDate) ? values.startDate : base.startDate,
+          endDate: values.endDate === '' || isValidISO(values.endDate) ? values.endDate : base.endDate,
+        },
+        today,
+        price,
+      ).choice
     : null;
   const priceDateMissing = choice?.mode === 'from' && !isValidISO(choice.from);
 
@@ -127,7 +132,10 @@ function EntryForm({ original, onDeleting }: { original?: Entry; onDeleting: (bu
     setFailure(null);
     setSaving(true);
     try {
-      await saveEntry(build(values).entry);
+      // Just after midnight `today` can still be yesterday for a moment, so a pause takes the day it
+      // is now. The price is saved the way the form showed it, even where that came from a default.
+      const shown = choice ? { ...price, mode: choice.mode, since: choice.since, from: choice.from } : price;
+      await saveEntry(build(values, todayISO(), shown).entry);
     } catch {
       // Stay here with everything typed, so nothing looks saved that isn't.
       setFailure(couldnt(`save "${values.name.trim()}"`));

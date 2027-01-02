@@ -8,6 +8,7 @@ import type { Entry } from '../../domain/types';
 import { CategoryChart } from '../components/CategoryChart';
 import { ChargeList } from '../components/ChargeList';
 import { PageHeader } from '../components/PageHeader';
+import { Problem } from '../components/Problem';
 import { SectionTitle } from '../components/SectionTitle';
 import { MonthStrip } from '../overview/MonthStrip';
 import { useBackup } from '../useBackup';
@@ -139,11 +140,7 @@ function SampleNotice() {
           Remove it
         </button>
       </p>
-      {failure && (
-        <p role="alert" className="pb-2.5 text-expense">
-          {failure}
-        </p>
-      )}
+      {failure && <Problem className="pb-2.5">{failure}</Problem>}
     </div>
   );
 }
@@ -169,11 +166,7 @@ function Welcome() {
           Try with sample data
         </button>
       </div>
-      {failure && (
-        <p role="alert" className="mt-4 text-sm text-expense">
-          {failure}
-        </p>
-      )}
+      {failure && <Problem className="mt-4">{failure}</Problem>}
     </div>
   );
 }

@@ -144,6 +144,11 @@ describe('the day of a pause in backups', () => {
     expect(restored(paused)).toMatchObject({ ok: true, data: { entries: [paused] } });
   });
 
+  it('keeps a day that is not known', () => {
+    const paused = entry({ active: false, pausedOn: null });
+    expect(restored(paused)).toMatchObject({ ok: true, data: { entries: [paused] } });
+  });
+
   it('rejects a broken day and drops one from an entry that is not paused', () => {
     expect(restored(entry({ active: false, pausedOn: '2026-02-30' }))).toEqual({
       ok: false,

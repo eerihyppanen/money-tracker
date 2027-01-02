@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useData } from '../../data/dataContext';
 import { newId } from '../../data/ids';
 import { parseBackup, toCSV, validateCategoryName } from '../../domain/backup';
@@ -6,8 +6,10 @@ import { formatDate } from '../../domain/format';
 import { OTHER_CATEGORY_ID, type Category } from '../../domain/types';
 import { inputClass } from '../components/form';
 import { PageHeader } from '../components/PageHeader';
+import { Problem } from '../components/Problem';
 import { SectionTitle } from '../components/SectionTitle';
 import { couldnt } from '../couldnt';
+import { reveal } from '../reveal';
 import { useUndo } from '../undoContext';
 import { download, useBackup } from '../useBackup';
 
@@ -17,13 +19,23 @@ const buttonClass = 'rounded-xl border border-line bg-surface px-4 py-2.5 font-m
 
 export function SettingsPage() {
   const [status, setStatus] = useState<Status>(null);
+  // At the end of the page, so on a phone it can be below what is on screen.
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (status) reveal(statusRef.current);
+  }, [status]);
   return (
     <>
       <PageHeader title="Settings" />
       <div className="flex max-w-xl flex-col gap-10">
         <Categories />
         <Backup onStatus={setStatus} />
-        <p role="status" aria-live="polite" className={status?.kind === 'error' ? 'text-expense' : 'text-income'}>
+        <p
+          ref={statusRef}
+          role="status"
+          aria-live="polite"
+          className={`scroll-mb-28 ${status?.kind === 'error' ? 'text-expense' : 'text-income'}`}
+        >
           {status?.text}
         </p>
       </div>
@@ -55,7 +67,7 @@ function Categories() {
   // first one's Undo. The ref blocks even a tap in the same instant; the state disables buttons.
   const deleteRunning = useRef(false);
   const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<{ id: string; text: string } | null>(null);
 
   const onDelete = async (c: Category) => {
     if (deleteRunning.current) return;
@@ -76,7 +88,7 @@ function Categories() {
         () => isLatestWrite(change),
       );
     } catch {
-      setDeleteError(couldnt(`delete "${c.name}"`));
+      setDeleteError({ id: c.id, text: couldnt(`delete "${c.name}"`) });
     } finally {
       deleteRunning.current = false;
       setDeleting(false);
@@ -90,14 +102,16 @@ function Categories() {
       </SectionTitle>
       <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
         {categories.map((c) => (
-          <CategoryRow key={c.id} category={c} count={count(c.id)} onDelete={() => void onDelete(c)} deleting={deleting} />
+          <CategoryRow
+            key={c.id}
+            category={c}
+            count={count(c.id)}
+            onDelete={() => void onDelete(c)}
+            deleting={deleting}
+            problem={deleteError?.id === c.id ? deleteError.text : null}
+          />
         ))}
       </ul>
-      {deleteError && (
-        <p role="alert" className="mt-1.5 text-sm text-expense">
-          {deleteError}
-        </p>
-      )}
       <form onSubmit={onAdd} noValidate className="mt-3 flex gap-2">
         <label htmlFor="new-category" className="sr-only">
           New category name
@@ -119,9 +133,9 @@ function Categories() {
         </button>
       </form>
       {error && (
-        <p id="new-category-error" role="alert" className="mt-1.5 text-sm text-expense">
+        <Problem id="new-category-error" className="mt-1.5">
           {error}
-        </p>
+        </Problem>
       )}
     </section>
   );
@@ -132,11 +146,14 @@ function CategoryRow({
   count,
   onDelete,
   deleting,
+  problem,
 }: {
   category: Category;
   count: number;
   onDelete: () => void;
   deleting: boolean;
+  /** Why deleting this category didn't work. */
+  problem: string | null;
 }) {
   const { categories, saveCategory } = useData();
   const [editing, setEditing] = useState(false);
@@ -186,17 +203,13 @@ function CategoryRow({
             Cancel
           </button>
         </form>
-        {error && (
-          <p role="alert" className="mt-1.5 text-sm text-expense">
-            {error}
-          </p>
-        )}
+        {error && <Problem className="mt-1.5">{error}</Problem>}
       </li>
     );
   }
 
   return (
-    <li className="flex items-center gap-1 px-4 py-1.5">
+    <li className="flex flex-wrap items-center gap-1 px-4 py-1.5">
       <span className="min-w-0 flex-1">
         <span className="block truncate">{category.name}</span>
         <span className="num block text-sm text-muted">
@@ -221,6 +234,7 @@ function CategoryRow({
           Delete
         </span>
       )}
+      {problem && <Problem className="w-full pb-1.5">{problem}</Problem>}
     </li>
   );
 }

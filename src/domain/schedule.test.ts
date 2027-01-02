@@ -301,6 +301,13 @@ describe('pausing', () => {
     expect(charged(resume(odd, '2027-04-01'))).toEqual(['2027-04-05', '2027-05-05']);
   });
 
+  it('still charges nothing after an entry with no readable day is edited', () => {
+    const odd = { ...gym, active: false, updatedAt: 'long ago' };
+    const renamed = recordPause({ ...odd, name: 'Gym', updatedAt: '2026-11-11T12:00:00.000Z' }, odd, TODAY);
+    expect(pausedDay(renamed)).toBeNull();
+    expect(charged(renamed)).toEqual([]);
+  });
+
   it('keeps a one-time payment that was made before the pause', () => {
     const once = (date: string) => entry({ frequency: 'one-time', nextDueDate: date, startDate: date });
     expect(charged(pause(once('2026-11-03'), TODAY))).toEqual(['2026-11-03']);

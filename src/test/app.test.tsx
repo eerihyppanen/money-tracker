@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { repository } from '../data';
 import { createBackup } from '../domain/backup';
+import { monthSummary } from '../domain/schedule';
 import { DEFAULT_CATEGORIES, type Entry } from '../domain/types';
 
 function entry(overrides: Partial<Entry>): Entry {
@@ -646,8 +647,9 @@ describe('when the device cannot store a change', () => {
     const user = await openApp('#/settings');
     failOnce('deleteCategory');
     await user.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn\'t delete "Food". Nothing was changed.');
-    expect(screen.getByText('Food')).toBeInTheDocument();
+    // In the row that was tapped: the end of a long list could be off screen.
+    const row = screen.getByText('Food').closest('li')!;
+    expect(await within(row).findByRole('alert')).toHaveTextContent('Couldn\'t delete "Food". Nothing was changed.');
 
     await user.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
     expect(await screen.findByText('Deleted "Food"')).toBeInTheDocument();
@@ -722,6 +724,46 @@ describe('pausing an entry', () => {
     expect(await payments('2026-10')).toContain('−39,00 €');
     expect(await payments('2027-01')).toContain('Nothing lands in January');
     expect(await payments('2027-04')).toContain('−39,00 €');
+  });
+});
+
+describe('saving just after midnight, before the screen has moved on', () => {
+  const bill = entry({ nextDueDate: '2026-11-12', anchorDay: 12 });
+  const openThenMidnight = async (stored: Entry) => {
+    await repository.putEntry(stored);
+    const user = await openApp('#/entry/rent');
+    return { user, midnight: () => vi.setSystemTime(new Date(2026, 10, 12, 0, 0, 30)) };
+  };
+  const save = async (user: Awaited<ReturnType<typeof openApp>>) => {
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByRole('heading', { name: 'Entries' });
+    return (await repository.listEntries())[0];
+  };
+
+  it('pauses from the new day, keeping the payment due on it', async () => {
+    const { user, midnight } = await openThenMidnight(bill);
+    midnight();
+    await user.click(screen.getByRole('checkbox', { name: /Paused/ }));
+    const saved = await save(user);
+    expect(saved.pausedOn).toBe('2026-11-12');
+    expect(monthSummary([saved], 2026, 11).expenseCents).toBe(95000);
+  });
+
+  it('turns it back on from the new day, leaving out the payment of the day before', async () => {
+    const yesterday = entry({ nextDueDate: '2026-11-11', anchorDay: 11, active: false, pausedOn: '2026-11-01' });
+    const { user, midnight } = await openThenMidnight(yesterday);
+    midnight();
+    await user.click(screen.getByRole('checkbox', { name: /Paused/ }));
+    expect(monthSummary([await save(user)], 2026, 11).expenseCents).toBe(0);
+  });
+
+  it('still starts a new price on the date the form showed', async () => {
+    const { user, midnight } = await openThenMidnight(entry({ nextDueDate: '2026-11-11', anchorDay: 11 }));
+    await user.clear(screen.getByLabelText('Amount'));
+    await user.type(screen.getByLabelText('Amount'), '1000');
+    expect(document.querySelector('#priceFrom')).toHaveValue('2026-11-11');
+    midnight();
+    expect((await save(user)).earlierPrices).toEqual([{ amountCents: 95000, until: '2026-11-11' }]);
   });
 });
 

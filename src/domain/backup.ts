@@ -70,7 +70,7 @@ function brokenEntryField(e: Raw): string | null {
     ['startDate', isValidISO(e.startDate)],
     ['endDate', e.endDate === undefined || isValidISO(e.endDate)],
     ['active', typeof e.active === 'boolean'],
-    ['pausedOn', e.pausedOn === undefined || isValidISO(e.pausedOn)],
+    ['pausedOn', e.pausedOn === undefined || e.pausedOn === null || isValidISO(e.pausedOn)],
     ['notes', e.notes === undefined || isText(e.notes)],
     ['skipped', e.skipped === undefined || isRangeList(e.skipped)],
     ['createdAt', isText(e.createdAt)],
@@ -96,7 +96,7 @@ function cleanEntry(e: Raw): Entry {
     updatedAt: e.updatedAt as string,
   };
   if (e.endDate !== undefined) entry.endDate = e.endDate as string;
-  if (e.pausedOn !== undefined && !entry.active) entry.pausedOn = e.pausedOn as string;
+  if (e.pausedOn !== undefined && !entry.active) entry.pausedOn = e.pausedOn as string | null;
   if (e.notes !== undefined) entry.notes = e.notes as string;
   // A one-time entry has just one payment, so a price history means nothing there.
   if (e.earlierPrices !== undefined && e.frequency !== 'one-time') {
