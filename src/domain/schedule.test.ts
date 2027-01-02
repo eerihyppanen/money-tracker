@@ -12,6 +12,8 @@ import {
   monthlyEquivalent,
   nextPayment,
   entryCharges,
+  pausedDay,
+  recordPause,
   recordSkipped,
   occurrencesInRange,
   rollForward,
@@ -215,9 +217,9 @@ describe('occurrencesInRange', () => {
     expect(dates(e, '2026-11-01', '2027-03-31')).toEqual(['2027-02-10', '2027-03-10']);
   });
 
-  it('returns nothing for paused entries', () => {
-    const e = entry({ active: false });
-    expect(dates(e, '2026-01-01', '2026-12-31')).toEqual([]);
+  it('returns nothing after the day an entry was paused', () => {
+    const e = entry({ active: false, pausedOn: '2026-03-20' });
+    expect(dates(e, '2026-01-01', '2026-12-31')).toEqual(['2026-01-15', '2026-02-15', '2026-03-15']);
   });
 
   it('returns a one-time entry only in its own range', () => {
@@ -234,6 +236,75 @@ describe('occurrencesInRange', () => {
       '2028-02-29',
       '2029-02-28',
     ]);
+  });
+});
+
+describe('pausing', () => {
+  /** 39 € on the 5th of every month, seen on 11.11.2026. */
+  const gym = entry({ nextDueDate: '2026-12-05', startDate: '2026-09-01' });
+  const charged = (e: Entry) => entryCharges(e, '2026-09-01', '2027-05-31').map((c) => c.date);
+  const pause = (e: Entry, day: string) => recordPause({ ...e, active: false }, e, day);
+  /** Resumes on `day`, going through the same steps as a real save. */
+  const resume = (e: Entry, day: string) => {
+    const rolled = rollForward(e, day);
+    return recordSkipped(recordPause({ ...rolled, active: true }, rolled, day), day);
+  };
+
+  it('keeps what was paid before the pause and charges nothing after it', () => {
+    expect(charged(pause(gym, TODAY))).toEqual(['2026-09-05', '2026-10-05', '2026-11-05']);
+  });
+
+  it('keeps a payment on the day of the pause, which the app already counts as paid', () => {
+    expect(charged(pause(gym, '2026-11-05'))).toEqual(['2026-09-05', '2026-10-05', '2026-11-05']);
+  });
+
+  it('keeps the day it was paused when the entry is edited later', () => {
+    const paused = pause(gym, TODAY);
+    expect(recordPause({ ...paused, name: 'Gym' }, paused, '2027-01-20').pausedOn).toBe(TODAY);
+  });
+
+  it('leaves the paused months empty for good once it is back on', () => {
+    const resumed = resume(pause(gym, TODAY), '2027-03-10');
+    expect(resumed).not.toHaveProperty('pausedOn');
+    expect(charged(resumed)).toEqual(['2026-09-05', '2026-10-05', '2026-11-05', '2027-04-05', '2027-05-05']);
+    // Another save a month later changes nothing about it.
+    const later = recordSkipped(rollForward(resumed, '2027-04-20'), '2027-04-20');
+    expect(charged(later)).toEqual(charged(resumed));
+  });
+
+  it('charges a payment on the day it is turned back on', () => {
+    expect(charged(resume(pause(gym, TODAY), '2027-03-05'))).toContain('2027-03-05');
+  });
+
+  it('changes nothing when it is turned back on the same day', () => {
+    expect(resume(pause(gym, TODAY), TODAY)).toEqual(gym);
+  });
+
+  it('remembers every pause', () => {
+    const once = resume(pause({ ...gym, nextDueDate: '2026-10-05' }, '2026-10-01'), '2026-11-01');
+    const twice = resume(pause(rollForward(once, TODAY), TODAY), '2027-02-01');
+    expect(charged(twice)).toEqual(['2026-09-05', '2026-11-05', '2027-02-05', '2027-03-05', '2027-04-05', '2027-05-05']);
+  });
+
+  it('takes the last save as the day for entries paused before the day was stored', () => {
+    const old = { ...gym, active: false, updatedAt: '2026-10-20T12:00:00.000Z' };
+    expect(pausedDay(old)).toBe('2026-10-20');
+    expect(charged(old)).toEqual(['2026-09-05', '2026-10-05']);
+    expect(recordPause({ ...old, updatedAt: '2026-11-11T12:00:00.000Z' }, old, TODAY).pausedOn).toBe('2026-10-20');
+    expect(charged(resume(old, '2027-04-01'))).toEqual(['2026-09-05', '2026-10-05', '2027-04-05', '2027-05-05']);
+  });
+
+  it('charges nothing when that day cannot be told either', () => {
+    const odd = { ...gym, active: false, updatedAt: 'long ago' };
+    expect(pausedDay(odd)).toBeNull();
+    expect(charged(odd)).toEqual([]);
+    expect(charged(resume(odd, '2027-04-01'))).toEqual(['2027-04-05', '2027-05-05']);
+  });
+
+  it('keeps a one-time payment that was made before the pause', () => {
+    const once = (date: string) => entry({ frequency: 'one-time', nextDueDate: date, startDate: date });
+    expect(charged(pause(once('2026-11-03'), TODAY))).toEqual(['2026-11-03']);
+    expect(charged(pause(once('2026-11-20'), TODAY))).toEqual([]);
   });
 });
 

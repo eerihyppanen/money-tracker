@@ -69,6 +69,8 @@ export function sampleEntries(today: ISODate, now: string): Entry[] {
       createdAt: now,
       updatedAt: now,
     };
+    // Paused a while ago, so the Months view shows it in the months before that.
+    if (!entry.active) entry.pausedOn = addDays(addMonths(thisMonth, -2, 1), -1);
     if (s.notes) entry.notes = s.notes;
     return rollForward(entry, today);
   });

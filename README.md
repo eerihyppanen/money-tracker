@@ -24,6 +24,7 @@ I built this to solve my own problem: I wanted to see all my subscriptions and r
 - **Months view:** step or swipe through past and future months, so you can see expensive months coming before they arrive.
 - **Entries:** filter by type, category and frequency. Each entry shows its original, monthly and yearly amounts.
 - **Price changes:** a new price starts from a date you pick, so past months keep what you really paid.
+- **Pausing:** a paused entry charges nothing until you turn it back on. Past months stay, and the paused ones stay empty.
 - **Your data stays yours:** JSON backup and restore, CSV export for Excel, a reminder when the last backup is old, and Undo after deleting.
 
 ## Decisions worth a look

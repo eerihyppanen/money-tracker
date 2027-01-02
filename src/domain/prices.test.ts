@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fromEntry, toEntry } from './entryForm';
 import { changePrice, resolvePrice, withoutPrices, type PriceForm } from './prices';
-import { amountOn, averageMonth, byCategory, currentAmount, monthProgress, monthSummary, upcoming } from './schedule';
+import { amountOn, averageMonth, byCategory, currentAmount, monthProgress, monthSummary, recordPause, upcoming } from './schedule';
 import type { Entry } from './types';
 
 const TODAY = '2026-12-29';
@@ -165,6 +165,14 @@ describe('resolvePrice', () => {
     expect(monthSummary([entry], 2026, 12).expenseCents).toBe(100000);
     // The other way round: "All payments" was chosen, then a price change was saved elsewhere.
     expect(save(raised, { amount: '1010' }, { mode: 'correct', since: null }).choice?.mode).toBe('from');
+  });
+
+  it('keeps what was paid before a pause at the old price, in one save with turning it back on', () => {
+    const paused = rent({ active: false, pausedOn: '2026-10-15' });
+    const draft = recordPause({ ...paused, active: true, amountCents: 100000 }, paused, TODAY);
+    const { entry } = resolvePrice(draft, paused, {}, TODAY);
+    const spent = (year: number, month: number) => monthSummary([entry], year, month).expenseCents;
+    expect([spent(2026, 10), spent(2026, 11), spent(2026, 12), spent(2027, 1)]).toEqual([95000, 0, 0, 100000]);
   });
 
   it('waits for a real date', () => {

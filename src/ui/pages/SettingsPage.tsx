@@ -7,6 +7,7 @@ import { OTHER_CATEGORY_ID, type Category } from '../../domain/types';
 import { inputClass } from '../components/form';
 import { PageHeader } from '../components/PageHeader';
 import { SectionTitle } from '../components/SectionTitle';
+import { couldnt } from '../couldnt';
 import { useUndo } from '../undoContext';
 import { download, useBackup } from '../useBackup';
 
@@ -42,19 +43,25 @@ function Categories() {
     const problem = validateCategoryName(name, categories);
     setError(problem);
     if (problem) return;
-    await saveCategory({ id: newId(), name: name.trim(), isDefault: false });
-    setName('');
+    try {
+      await saveCategory({ id: newId(), name: name.trim(), isDefault: false });
+      setName('');
+    } catch {
+      setError(couldnt(`add "${name.trim()}"`));
+    }
   };
 
   // One delete at a time: a quick second tap would count as a newer change and cancel the
   // first one's Undo. The ref blocks even a tap in the same instant; the state disables buttons.
   const deleteRunning = useRef(false);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const onDelete = async (c: Category) => {
     if (deleteRunning.current) return;
     deleteRunning.current = true;
     setDeleting(true);
+    setDeleteError(null);
     try {
       // The delete reports the category as stored and the entries it really moved to Other (this
       // page may be out of date if another tab changed something); Undo puts back exactly those.
@@ -68,6 +75,8 @@ function Categories() {
         () => undoCategoryDelete(deleted, change.movedEntryIds, change),
         () => isLatestWrite(change),
       );
+    } catch {
+      setDeleteError(couldnt(`delete "${c.name}"`));
     } finally {
       deleteRunning.current = false;
       setDeleting(false);
@@ -84,6 +93,11 @@ function Categories() {
           <CategoryRow key={c.id} category={c} count={count(c.id)} onDelete={() => void onDelete(c)} deleting={deleting} />
         ))}
       </ul>
+      {deleteError && (
+        <p role="alert" className="mt-1.5 text-sm text-expense">
+          {deleteError}
+        </p>
+      )}
       <form onSubmit={onAdd} noValidate className="mt-3 flex gap-2">
         <label htmlFor="new-category" className="sr-only">
           New category name
@@ -105,7 +119,7 @@ function Categories() {
         </button>
       </form>
       {error && (
-        <p id="new-category-error" className="mt-1.5 text-sm text-expense">
+        <p id="new-category-error" role="alert" className="mt-1.5 text-sm text-expense">
           {error}
         </p>
       )}
@@ -134,8 +148,12 @@ function CategoryRow({
     const problem = validateCategoryName(name, categories, category.id);
     setError(problem);
     if (problem) return;
-    await saveCategory({ ...category, name: name.trim() });
-    setEditing(false);
+    try {
+      await saveCategory({ ...category, name: name.trim() });
+      setEditing(false);
+    } catch {
+      setError(couldnt(`rename "${category.name}"`));
+    }
   };
 
   if (editing) {
@@ -168,7 +186,11 @@ function CategoryRow({
             Cancel
           </button>
         </form>
-        {error && <p className="mt-1.5 text-sm text-expense">{error}</p>}
+        {error && (
+          <p role="alert" className="mt-1.5 text-sm text-expense">
+            {error}
+          </p>
+        )}
       </li>
     );
   }
@@ -223,7 +245,14 @@ function Backup({ onStatus }: { onStatus: (s: Status) => void }) {
     const file = e.target.files?.[0];
     e.target.value = ''; // allow picking the same file again
     if (!file) return;
-    const result = parseBackup(await file.text());
+    let content: string;
+    try {
+      content = await file.text();
+    } catch {
+      onStatus({ kind: 'error', text: `Could not read ${file.name}.` });
+      return;
+    }
+    const result = parseBackup(content);
     if (!result.ok) {
       onStatus({ kind: 'error', text: `Could not import ${file.name}: ${result.error}` });
       return;
@@ -236,7 +265,12 @@ function Backup({ onStatus }: { onStatus: (s: Status) => void }) {
         `The current data will be gone. Export a backup first if you want to keep it.`,
     );
     if (!ok) return;
-    await replaceAll(result.data);
+    try {
+      await replaceAll(result.data);
+    } catch {
+      onStatus({ kind: 'error', text: couldnt(`restore ${file.name}`) });
+      return;
+    }
     onStatus({ kind: 'ok', text: [`Imported ${incoming.length} entries.`, ...result.warnings].join(' ') });
   };
 

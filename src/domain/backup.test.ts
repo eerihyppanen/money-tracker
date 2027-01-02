@@ -30,7 +30,7 @@ describe('createBackup / parseBackup', () => {
   });
 
   it('labels the file with the app, a version and the export time', () => {
-    expect(createBackup(data, 'NOW')).toMatchObject({ app: 'money-tracker', version: 2, exportedAt: 'NOW' });
+    expect(createBackup(data, 'NOW')).toMatchObject({ app: 'money-tracker', version: 3, exportedAt: 'NOW' });
   });
 
   it('rejects text that is not JSON', () => {
@@ -46,10 +46,12 @@ describe('createBackup / parseBackup', () => {
     expect(parseBackup(json)).toMatchObject({ ok: false, error: expect.stringContaining('newer version') });
   });
 
-  it('still reads version 1, from before earlier prices', () => {
-    // Version 2 makes an app that doesn't know earlier prices refuse the file, not drop them.
-    const json = JSON.stringify({ ...createBackup(data, 'NOW'), version: 1 });
-    expect(parseBackup(json)).toEqual({ ok: true, data, warnings: [] });
+  it('still reads versions 1 and 2, from before earlier prices and pause days', () => {
+    // A new version makes an app that doesn't know the new field refuse the file, not drop it.
+    for (const version of [1, 2]) {
+      const json = JSON.stringify({ ...createBackup(data, 'NOW'), version });
+      expect(parseBackup(json)).toEqual({ ok: true, data, warnings: [] });
+    }
   });
 
   it('names the broken entry and field', () => {
@@ -131,6 +133,25 @@ describe('skipped ranges in backups', () => {
     expect(bad([{ from: '2026-11-11', to: 'later' }])).toMatchObject({ ok: false });
     const extra = bad([{ from: '2026-11-11', to: '2026-12-20', note: 'x' }]);
     expect(extra.ok && extra.data.entries[0].skipped).toEqual([{ from: '2026-11-11', to: '2026-12-20' }]);
+  });
+});
+
+describe('the day of a pause in backups', () => {
+  const restored = (e: Entry) => parseBackup(JSON.stringify(createBackup({ ...data, entries: [e] }, 'NOW')));
+
+  it('keeps it through a backup and restore', () => {
+    const paused = entry({ active: false, pausedOn: '2026-11-11' });
+    expect(restored(paused)).toMatchObject({ ok: true, data: { entries: [paused] } });
+  });
+
+  it('rejects a broken day and drops one from an entry that is not paused', () => {
+    expect(restored(entry({ active: false, pausedOn: '2026-02-30' }))).toEqual({
+      ok: false,
+      error: 'Entry 1 ("Rent") has an invalid pausedOn.',
+    });
+    expect(restored(entry({ pausedOn: '2026-11-11' }))).toMatchObject({ ok: true, data: { entries: [entry()] } });
+    const result = restored(entry({ pausedOn: '2026-11-11' }));
+    expect(result.ok && result.data.entries[0]).not.toHaveProperty('pausedOn');
   });
 });
 

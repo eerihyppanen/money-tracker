@@ -604,6 +604,137 @@ describe('a month slightly over budget', () => {
   });
 });
 
+describe('when the device cannot store a change', () => {
+  const full = () => new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+  const failOnce = (method: 'putEntry' | 'putCategory' | 'deleteCategory' | 'replaceAll' | 'restoreMissing' | 'deleteEntries') =>
+    vi.spyOn(repository, method).mockRejectedValueOnce(full());
+
+  it('keeps the form open with what was typed, and saves on the next try', async () => {
+    await repository.putEntry(entry({}));
+    const user = await openApp('#/entry/rent');
+    failOnce('putEntry');
+    await user.type(screen.getByLabelText('Name'), ' and water');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn\'t save "Rent and water". Nothing was changed.');
+    expect(screen.getByLabelText('Name')).toHaveValue('Rent and water');
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Rent and water')).toBeInTheDocument();
+  });
+
+  it('says so for a new category, keeping its name in the field', async () => {
+    const user = await openApp('#/settings');
+    failOnce('putCategory');
+    await user.type(screen.getByLabelText('New category name'), 'Pets');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn\'t add "Pets". Nothing was changed.');
+    expect(screen.getByLabelText('New category name')).toHaveValue('Pets');
+  });
+
+  it('says so when renaming a category', async () => {
+    const user = await openApp('#/settings');
+    failOnce('putCategory');
+    await user.click(screen.getAllByRole('button', { name: 'Rename' })[0]);
+    await user.type(screen.getByLabelText('New name for Food'), 's');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn\'t rename "Food". Nothing was changed.');
+    expect(screen.getByLabelText('New name for Food')).toHaveValue('Foods');
+  });
+
+  it('says so when deleting a category, until a delete works', async () => {
+    const user = await openApp('#/settings');
+    failOnce('deleteCategory');
+    await user.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn\'t delete "Food". Nothing was changed.');
+    expect(screen.getByText('Food')).toBeInTheDocument();
+
+    await user.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
+    expect(await screen.findByText('Deleted "Food"')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('says so when a backup cannot be restored, and leaves the data alone', async () => {
+    await repository.putEntry(entry({}));
+    const user = await openApp('#/settings');
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    failOnce('replaceAll');
+    const backup = JSON.stringify(createBackup({ entries: [], categories: DEFAULT_CATEGORIES }, 'NOW'));
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await user.upload(input, new File([backup], 'backup.json', { type: 'application/json' }));
+    expect(await screen.findByText(/Couldn't restore backup.json. Nothing was changed./)).toBeInTheDocument();
+    expect(await repository.listEntries()).toHaveLength(1);
+  });
+
+  it('says so when the sample data cannot be loaded or removed', async () => {
+    const user = await openApp('#/');
+    failOnce('restoreMissing');
+    await user.click(screen.getByRole('button', { name: 'Try with sample data' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load the sample data. Nothing was changed.");
+
+    await user.click(screen.getByRole('button', { name: 'Try with sample data' }));
+    failOnce('deleteEntries');
+    await user.click(await screen.findByRole('button', { name: 'Remove it' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't remove the sample data. Nothing was changed.");
+  });
+
+  it('brings a deleted entry back on the second try when the first Undo fails', async () => {
+    await repository.putEntry(entry({}));
+    const user = await openApp('#/entry/rent');
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    failOnce('restoreMissing');
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    await user.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Rent')).toBeInTheDocument();
+    expect(await repository.listEntries()).toHaveLength(1);
+  });
+});
+
+describe('pausing an entry', () => {
+  const gym = entry({ id: 'gym', name: 'Gym', amountCents: 3900, nextDueDate: '2026-12-05', anchorDay: 5 });
+  const payments = async (month: string) => {
+    await openApp(`#/month?m=${month}`);
+    const list = text(await screen.findByRole('region', { name: 'Payments' }));
+    cleanup();
+    return list;
+  };
+  const togglePause = async () => {
+    const user = await openApp('#/entry/gym');
+    await user.click(screen.getByRole('checkbox', { name: /Paused/ }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByRole('heading', { name: 'Entries' });
+  };
+
+  it('keeps past months, and leaves the paused ones empty after it is turned back on', async () => {
+    await repository.putEntry(gym);
+    await togglePause();
+    expect(await screen.findByText('Paused')).toBeInTheDocument();
+    cleanup();
+    expect(await payments('2026-10')).toContain('−39,00 €');
+    expect(await payments('2026-12')).toContain('Nothing lands in December');
+
+    vi.setSystemTime(new Date(2027, 2, 10, 10, 0));
+    await openApp('#/entry/gym');
+    expect(screen.getByText(/Paused on 11.11.2026/)).toBeInTheDocument();
+    cleanup();
+    await togglePause();
+    cleanup();
+    expect(await payments('2026-10')).toContain('−39,00 €');
+    expect(await payments('2027-01')).toContain('Nothing lands in January');
+    expect(await payments('2027-04')).toContain('−39,00 €');
+  });
+});
+
+describe('pausing a one-time entry', () => {
+  it('says it counts on its own date once it is back on', async () => {
+    const tyres = { name: 'Tyres', frequency: 'one-time', nextDueDate: '2026-11-20', startDate: '2026-11-20' } as const;
+    await repository.putEntry(entry({ ...tyres, active: false, pausedOn: '2026-11-10' }));
+    const user = await openApp('#/entry/rent');
+    await user.click(screen.getByRole('checkbox', { name: /Paused/ }));
+    expect(screen.getByText('Back on. It counts on its due date.')).toBeInTheDocument();
+  });
+});
+
 describe('changing a price', () => {
   /** Opens Rent (950 € on the 1st, next 1.12.2026) and types a new amount. */
   async function editAmount(amount: string) {

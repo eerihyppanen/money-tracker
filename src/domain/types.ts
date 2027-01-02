@@ -50,12 +50,20 @@ export interface Entry {
   anchorDay: number;
   startDate: ISODate;
   endDate?: ISODate;
+  /** False while paused. */
   active: boolean;
+  /**
+   * The day it was paused, while it is: payments up to and including that day still count. Entries
+   * paused by older versions don't have it; use `pausedDay`. Turning the entry back on moves the
+   * paused time to `skipped`.
+   */
+  pausedOn?: ISODate;
   notes?: string;
   /**
    * Date ranges [from, to) in which the rhythm charges nothing. Recorded when the entry is saved
    * with a due date further ahead than its next regular payment (see recordSkipped), so those
-   * payments stay out on every later day too. Absent when there are none.
+   * payments stay out on every later day too; and for the time it was paused (see recordPause).
+   * Absent when there are none.
    */
   skipped?: DateRange[];
   createdAt: string;

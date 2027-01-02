@@ -15,9 +15,9 @@ import {
 /**
  * Raise this whenever entries gain a field that changes what they mean: an older app then refuses
  * the file ("update the app") instead of quietly dropping the field. Older versions still import.
- * 1: the first format, later also `skipped`. 2: `earlierPrices`.
+ * 1: the first format, later also `skipped`. 2: `earlierPrices`. 3: `pausedOn`.
  */
-export const BACKUP_VERSION = 2;
+export const BACKUP_VERSION = 3;
 const APP_ID = 'money-tracker';
 
 export interface BackupData {
@@ -70,6 +70,7 @@ function brokenEntryField(e: Raw): string | null {
     ['startDate', isValidISO(e.startDate)],
     ['endDate', e.endDate === undefined || isValidISO(e.endDate)],
     ['active', typeof e.active === 'boolean'],
+    ['pausedOn', e.pausedOn === undefined || isValidISO(e.pausedOn)],
     ['notes', e.notes === undefined || isText(e.notes)],
     ['skipped', e.skipped === undefined || isRangeList(e.skipped)],
     ['createdAt', isText(e.createdAt)],
@@ -95,6 +96,7 @@ function cleanEntry(e: Raw): Entry {
     updatedAt: e.updatedAt as string,
   };
   if (e.endDate !== undefined) entry.endDate = e.endDate as string;
+  if (e.pausedOn !== undefined && !entry.active) entry.pausedOn = e.pausedOn as string;
   if (e.notes !== undefined) entry.notes = e.notes as string;
   // A one-time entry has just one payment, so a price history means nothing there.
   if (e.earlierPrices !== undefined && e.frequency !== 'one-time') {

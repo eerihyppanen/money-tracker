@@ -7,6 +7,7 @@ export const UNDO_MS = 8000;
 interface Pending {
   id: number;
   message: string;
+  button: string;
   undo: () => Promise<unknown>;
   isCurrent: () => boolean;
 }
@@ -22,7 +23,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
   const show = useCallback((message: string, undo: () => Promise<unknown>, isCurrent: () => boolean) => {
     // Something else changed the data while the delete was finishing: its snapshot is stale.
     if (!isCurrent()) return;
-    setPending({ id: Date.now(), message, undo, isCurrent });
+    setPending({ id: Date.now(), message, button: 'Undo', undo, isCurrent });
   }, []);
   const dismiss = useCallback(() => setPending(null), []);
   const controls = useMemo(() => ({ show, dismiss }), [show, dismiss]);
@@ -36,7 +37,15 @@ export function UndoProvider({ children }: { children: ReactNode }) {
   const onUndo = async () => {
     if (!pending) return;
     setPending(null);
-    if (pending.isCurrent()) await pending.undo();
+    if (!pending.isCurrent()) return;
+    try {
+      await pending.undo();
+    } catch {
+      // Nothing was brought back, so offer it again, unless something newer is on show. The failed
+      // try already counts as a newer change here; storage itself refuses an Undo that is stale.
+      const retry = { ...pending, id: Date.now(), message: "Couldn't undo.", button: 'Try again', isCurrent: () => true };
+      setPending((current) => current ?? retry);
+    }
   };
 
   return (
@@ -59,7 +68,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
               onClick={() => void onUndo()}
               className="shrink-0 rounded-lg px-3 py-2.5 font-semibold text-accent-on-ink"
             >
-              Undo
+              {pending.button}
             </button>
           </div>
         )}

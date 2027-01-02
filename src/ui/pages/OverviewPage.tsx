@@ -130,19 +130,26 @@ function BackupReminder() {
 
 /** Shown instead of the backup reminder while the example entries are loaded. */
 function SampleNotice() {
-  const { remove } = useSampleData();
+  const { failure, remove } = useSampleData();
   return (
-    <p className="-mt-4 -mb-6 flex items-center justify-between gap-3 text-sm text-muted">
-      <span>You're looking at sample data.</span>
-      <button type="button" onClick={() => void remove()} className="-mr-2 shrink-0 px-2 py-2.5 font-medium text-accent">
-        Remove it
-      </button>
-    </p>
+    <div className="-mt-4 -mb-6 text-sm text-muted">
+      <p className="flex items-center justify-between gap-3">
+        <span>You're looking at sample data.</span>
+        <button type="button" onClick={() => void remove()} className="-mr-2 shrink-0 px-2 py-2.5 font-medium text-accent">
+          Remove it
+        </button>
+      </p>
+      {failure && (
+        <p role="alert" className="pb-2.5 text-expense">
+          {failure}
+        </p>
+      )}
+    </div>
   );
 }
 
 function Welcome() {
-  const { load } = useSampleData();
+  const { failure, load } = useSampleData();
   return (
     <div className="rounded-2xl border border-dashed border-line px-6 py-10">
       <p className="text-xl font-semibold tracking-tight">See what's left over each month</p>
@@ -162,6 +169,11 @@ function Welcome() {
           Try with sample data
         </button>
       </div>
+      {failure && (
+        <p role="alert" className="mt-4 text-sm text-expense">
+          {failure}
+        </p>
+      )}
     </div>
   );
 }

@@ -11,6 +11,7 @@ import {
   maxDate,
   minDate,
   monthsBetween,
+  todayISO,
 } from './dates';
 import type { Charge, Entry, Frequency, ISODate } from './types';
 
@@ -126,13 +127,17 @@ export function rollForward(entry: Entry, today: ISODate): Entry {
 
 /**
  * The dates an entry's rhythm lands on between `from` and `to`, inclusive, counted both ways
- * from its due date, within its start and end dates. Paused entries have none. This is the raw
- * rhythm: for what is actually charged, use `entryCharges`, which also leaves out skipped ranges.
+ * from its due date, within its start and end dates, and up to the day it was paused. This is the
+ * raw rhythm: for what is actually charged, use `entryCharges`, which also leaves out skipped ranges.
  */
 export function occurrencesInRange(entry: Entry, from: ISODate, to: ISODate): Charge[] {
-  if (!entry.active) return [];
   const lower = maxDate(from, entry.startDate);
-  const upper = entry.endDate !== undefined ? minDate(to, entry.endDate) : to;
+  let upper = entry.endDate !== undefined ? minDate(to, entry.endDate) : to;
+  if (!entry.active) {
+    const paused = pausedDay(entry);
+    if (paused === null) return [];
+    upper = minDate(upper, paused);
+  }
   if (lower > upper) return [];
 
   if (entry.frequency === 'one-time') {
@@ -147,6 +152,36 @@ export function occurrencesInRange(entry: Entry, from: ISODate, to: ISODate): Ch
     charges.push({ entry, date, amountCents: amountOn(entry, date) });
   }
   return charges;
+}
+
+/**
+ * The day a paused entry was paused. Older versions didn't store it, so for entries they paused it
+ * is the day of the last save, which is when the pause was set unless something else was edited
+ * after it. Null when the entry isn't paused, or when that day can't be read either.
+ */
+export function pausedDay(entry: Entry): ISODate | null {
+  if (entry.active) return null;
+  if (entry.pausedOn !== undefined) return entry.pausedOn;
+  const saved = new Date(entry.updatedAt);
+  return Number.isNaN(saved.getTime()) ? null : todayISO(saved);
+}
+
+/**
+ * Call when `stored` is saved as `draft` on `today`. Pausing keeps the payments so far, today's
+ * included since the app already counts it as paid. Turning it back on records the days in between
+ * as skipped, so they stay empty on every later day too. (A one-time entry has no rhythm to skip:
+ * turned back on, it counts on its own date.)
+ */
+export function recordPause(draft: Entry, stored: Entry, today: ISODate): Entry {
+  const { pausedOn: _, ...entry } = draft;
+  const since = pausedDay(stored);
+  if (!entry.active) {
+    const day = stored.active ? today : since;
+    return day === null ? entry : { ...entry, pausedOn: day };
+  }
+  if (stored.active) return entry;
+  const from = since === null ? stored.startDate : addDays(since, 1);
+  return from < today ? { ...entry, skipped: [...(entry.skipped ?? []), { from, to: today }] } : entry;
 }
 
 /** Whether `date` falls in one of the entry's recorded skipped ranges. */

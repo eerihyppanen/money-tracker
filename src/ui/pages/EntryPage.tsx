@@ -15,13 +15,14 @@ import {
   type FormEdits,
   type FormErrors,
 } from '../../domain/entryForm';
-import { formatCents, parseAmount } from '../../domain/format';
+import { formatCents, formatDate, parseAmount } from '../../domain/format';
 import { resolvePrice, type PriceForm } from '../../domain/prices';
-import { monthlyEquivalent, yearlyEquivalent } from '../../domain/schedule';
+import { monthlyEquivalent, pausedDay, recordPause, yearlyEquivalent } from '../../domain/schedule';
 import { FREQUENCIES, FREQUENCY_LABELS, type Entry } from '../../domain/types';
 import { Field, inputClass, Segmented } from '../components/form';
 import { PageHeader } from '../components/PageHeader';
 import { EarlierPrices, PriceChangeFields } from '../components/PriceFields';
+import { couldnt } from '../couldnt';
 import { useUndo } from '../undoContext';
 
 export function EntryPage() {
@@ -52,6 +53,16 @@ export function EntryPage() {
   );
 }
 
+/** What the Paused box means for this entry as it is now ticked. */
+function pauseHint(original: Entry, active: boolean, oneTime: boolean): string {
+  const since = pausedDay(original);
+  if (original.active || since === null) return 'Nothing more is charged until you turn it back on. Past payments stay.';
+  if (active && oneTime) return 'Back on. It counts on its due date.';
+  return active
+    ? `Back on from today. Nothing is charged for the time since ${formatDate(since)}.`
+    : `Paused on ${formatDate(since)}. Nothing is charged after that until you turn it back on.`;
+}
+
 function EntryForm({ original, onDeleting }: { original?: Entry; onDeleting: (busy: boolean) => void }) {
   const { today, categories, saveEntry, deleteEntry, restore, isLatestWrite } = useData();
   const showUndo = useUndo();
@@ -68,7 +79,8 @@ function EntryForm({ original, onDeleting }: { original?: Entry; onDeleting: (bu
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  /** Why the last save or delete didn't go through. */
+  const [failure, setFailure] = useState<string | null>(null);
 
   const set = <K extends keyof EntryFormValues>(key: K, value: EntryFormValues[K]) => {
     const next = editForm(base, edits, key, value);
@@ -82,10 +94,12 @@ function EntryForm({ original, onDeleting }: { original?: Entry; onDeleting: (bu
   const oneTime = values.frequency === 'one-time';
   const cents = parseAmount(values.amount);
 
-  /** The entry this form would save, with its prices worked out. New entries have one price. */
+  /** The entry this form would save, with its pause and prices worked out. New entries have neither. */
   const build = (v: EntryFormValues) => {
     const draft = toEntry(v, original, new Date().toISOString(), () => newId());
-    return original ? resolvePrice(draft, original, price, today) : { entry: draft, choice: null };
+    return original
+      ? resolvePrice(recordPause(draft, original, today), original, price, today)
+      : { entry: draft, choice: null };
   };
   // What to ask about a changed amount, shown while typing: fields that aren't filled in
   // properly yet count as unchanged.
@@ -110,18 +124,23 @@ function EntryForm({ original, onDeleting }: { original?: Entry; onDeleting: (bu
     const found = validateForm(values);
     setErrors(found);
     if (Object.keys(found).length > 0 || priceDateMissing) return;
+    setFailure(null);
     setSaving(true);
     try {
       await saveEntry(build(values).entry);
-      goBack();
+    } catch {
+      // Stay here with everything typed, so nothing looks saved that isn't.
+      setFailure(couldnt(`save "${values.name.trim()}"`));
+      return;
     } finally {
       setSaving(false);
     }
+    goBack();
   };
 
   const onDelete = async () => {
     if (!original) return;
-    setDeleteError(null);
+    setFailure(null);
     setDeleting(true);
     onDeleting(true);
     let change;
@@ -131,7 +150,7 @@ function EntryForm({ original, onDeleting }: { original?: Entry; onDeleting: (bu
       // Stay here so nothing looks deleted that isn't.
       onDeleting(false);
       setDeleting(false);
-      setDeleteError(`Couldn't delete "${original.name}". Nothing was changed. Try again.`);
+      setFailure(couldnt(`delete "${original.name}"`));
       return;
     }
     goBack();
@@ -318,7 +337,7 @@ function EntryForm({ original, onDeleting }: { original?: Entry; onDeleting: (bu
           <label className="flex items-center justify-between gap-4 rounded-xl border border-line bg-surface px-4 py-3">
             <span>
               <span className="block font-medium">Paused</span>
-              <span className="block text-sm text-muted">Left out of all totals until you turn it back on.</span>
+              <span className="block text-sm text-muted">{pauseHint(original, values.active, oneTime)}</span>
             </span>
             <input
               type="checkbox"
@@ -330,15 +349,16 @@ function EntryForm({ original, onDeleting }: { original?: Entry; onDeleting: (bu
         )}
       </div>
 
-      {deleteError && (
-        <p role="alert" className="mt-6 text-expense">
-          {deleteError}
-        </p>
-      )}
       <div
-        className="sticky z-10 -mx-4 mt-8 flex gap-3 bg-bg/95 px-4 py-3 backdrop-blur md:static md:mx-0 md:bg-transparent md:px-0"
+        className="sticky z-10 -mx-4 mt-8 flex flex-wrap gap-3 bg-bg/95 px-4 py-3 backdrop-blur md:static md:mx-0 md:bg-transparent md:px-0"
         style={{ bottom: 'calc(env(safe-area-inset-bottom) + 64px)' }}
       >
+        {/* In the bar with the buttons, which is always on screen on a phone. */}
+        {failure && (
+          <p role="alert" className="w-full text-expense">
+            {failure}
+          </p>
+        )}
         {original && (
           <button
             type="button"

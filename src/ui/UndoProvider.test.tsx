@@ -70,6 +70,38 @@ describe('UndoProvider', () => {
     expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
   });
 
+  it('says so when an undo fails, and can try again', async () => {
+    const undo = vi.fn(async () => {}).mockRejectedValueOnce(new Error('Storage full'));
+    render(
+      <UndoProvider>
+        <DeleteButton name="Pets" undo={undo} />
+      </UndoProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Pets' }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Undo' })));
+    expect(screen.getByRole('status')).toHaveTextContent("Couldn't undo");
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Try again' })));
+    expect(undo).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('button')).toHaveTextContent('Delete Pets');
+  });
+
+  it('does not cover a newer message when an older undo fails', async () => {
+    let fail = () => {};
+    const undoRent = () => new Promise<void>((_, reject) => (fail = () => reject(new Error('Storage full'))));
+    render(
+      <UndoProvider>
+        <DeleteButton name="Rent" undo={undoRent} />
+        <DeleteButton name="Gym" undo={async () => {}} />
+      </UndoProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Rent' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Gym' }));
+    await act(async () => fail());
+    expect(screen.getByRole('status')).toHaveTextContent('Deleted "Gym"');
+  });
+
   it('only closes the bar when the data changed after it appeared', async () => {
     let current = true;
     const undo = vi.fn(async () => {});
