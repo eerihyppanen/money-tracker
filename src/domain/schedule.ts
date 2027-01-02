@@ -169,6 +169,15 @@ export function pausedDay(entry: Entry): ISODate | null {
 }
 
 /**
+ * An entry as it should be on `today`: its due date moved forward if it has passed, and the pause
+ * day filled in if an older version left it out. Returns the same object when nothing changes.
+ */
+export function caughtUp(entry: Entry, today: ISODate): Entry {
+  const rolled = rollForward(entry, today);
+  return entry.active || entry.pausedOn !== undefined ? rolled : { ...rolled, pausedOn: pausedDay(entry) };
+}
+
+/**
  * Call when `stored` is saved as `draft` on `today`. Pausing keeps the payments so far, today's
  * included since the app already counts it as paid. Turning it back on records the days in between
  * as skipped, so they stay empty on every later day too. (A one-time entry has no rhythm to skip:

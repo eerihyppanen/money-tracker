@@ -287,10 +287,10 @@ describe('pausing', () => {
   });
 
   it('takes the last save as the day for entries paused before the day was stored', () => {
-    const old = { ...gym, active: false, updatedAt: '2026-10-20T12:00:00.000Z' };
+    const old = { ...gym, active: false, updatedAt: new Date(2026, 9, 20, 12).toISOString() };
     expect(pausedDay(old)).toBe('2026-10-20');
     expect(charged(old)).toEqual(['2026-09-05', '2026-10-05']);
-    expect(recordPause({ ...old, updatedAt: '2026-11-11T12:00:00.000Z' }, old, TODAY).pausedOn).toBe('2026-10-20');
+    expect(recordPause({ ...old, updatedAt: new Date(2026, 10, 11, 12).toISOString() }, old, TODAY).pausedOn).toBe('2026-10-20');
     expect(charged(resume(old, '2027-04-01'))).toEqual(['2026-09-05', '2026-10-05', '2027-04-05', '2027-05-05']);
   });
 
@@ -303,7 +303,7 @@ describe('pausing', () => {
 
   it('still charges nothing after an entry with no readable day is edited', () => {
     const odd = { ...gym, active: false, updatedAt: 'long ago' };
-    const renamed = recordPause({ ...odd, name: 'Gym', updatedAt: '2026-11-11T12:00:00.000Z' }, odd, TODAY);
+    const renamed = recordPause({ ...odd, name: 'Gym', updatedAt: new Date(2026, 10, 11, 12).toISOString() }, odd, TODAY);
     expect(pausedDay(renamed)).toBeNull();
     expect(charged(renamed)).toEqual([]);
   });

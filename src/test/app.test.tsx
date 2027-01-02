@@ -716,6 +716,21 @@ describe('when the device cannot store a change', () => {
     expect(text((await screen.findByText('Rent')).closest('a')!)).toContain('Next 1.12.2026');
   });
 
+  it('puts the pause day of an older entry in a backup, even when it cannot be stored', async () => {
+    const created = vi.fn((_blob: Blob) => 'blob:backup');
+    URL.createObjectURL = created;
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await repository.putEntry(entry({ active: false, updatedAt: new Date(2026, 9, 20, 12).toISOString() }));
+    vi.spyOn(repository, 'catchUp').mockRejectedValue(full());
+
+    const user = await openApp('#/settings');
+    await user.click(screen.getByRole('button', { name: 'Save backup' }));
+    const saved = JSON.parse(await created.mock.calls[0][0].text());
+    expect(saved.entries[0].pausedOn).toBe('2026-10-20');
+  });
+
   it('brings a deleted entry back on the second try when the first Undo fails', async () => {
     await repository.putEntry(entry({}));
     const user = await openApp('#/entry/rent');

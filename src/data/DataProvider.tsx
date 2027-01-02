@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { todayISO } from '../domain/dates';
-import { recordSkipped, rollForward } from '../domain/schedule';
+import { caughtUp, recordSkipped, rollForward } from '../domain/schedule';
 import { OTHER_CATEGORY_ID, type Category, type Entry } from '../domain/types';
 import { DataContext, type Change, type DataContextValue } from './dataContext';
 import { repository } from './index';
@@ -59,10 +59,10 @@ export function DataProvider({ children, onWrite }: { children: ReactNode; onWri
     try {
       await repository.catchUp(now);
     } catch (error) {
-      // E.g. no space left. Everything can still be shown: due dates are moved on below as well.
-      console.error('Could not store the updated due dates.', error);
+      // E.g. no space left. Everything can still be shown and backed up: the same is done below.
+      console.error('Could not store the updated entries.', error);
     }
-    const stored = (await repository.listEntries()).map((e) => rollForward(e, now));
+    const stored = (await repository.listEntries()).map((e) => caughtUp(e, now));
     const storedCategories = await repository.listCategories();
     if (run < shownRefresh.current) return;
     shownRefresh.current = run;
@@ -200,7 +200,7 @@ export function DataProvider({ children, onWrite }: { children: ReactNode; onWri
       restore: ({ entries: restored = [], categories: restoredCategories = [] }, after) =>
         writeIfLatest(() =>
           repository.restoreMissing(
-            { categories: restoredCategories, entries: restored.map((e) => rollForward(e, todayISO())) },
+            { categories: restoredCategories, entries: restored.map((e) => caughtUp(e, todayISO())) },
             after?.stored,
           ),
         ),

@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import { pausedDay, rollForward } from '../domain/schedule';
+import { caughtUp } from '../domain/schedule';
 import { DEFAULT_CATEGORIES, type Category, type Entry } from '../domain/types';
 import type { AppData, Repository } from './repository';
 
@@ -123,15 +123,9 @@ export function createDexieRepository(dbName = 'money-tracker'): Repository {
     async catchUp(today) {
       await db.transaction('rw', db.entries, async () => {
         await db.entries
-          .where('nextDueDate')
-          .below(today)
+          .filter((entry) => caughtUp(entry, today) !== entry)
           .modify((entry) => {
-            entry.nextDueDate = rollForward(entry, today).nextDueDate;
-          });
-        await db.entries
-          .filter((entry) => !entry.active && entry.pausedOn === undefined)
-          .modify((entry) => {
-            entry.pausedOn = pausedDay(entry);
+            Object.assign(entry, caughtUp(entry, today));
           });
       });
     },

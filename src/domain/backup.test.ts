@@ -145,7 +145,7 @@ describe('the day of a pause in backups', () => {
   });
 
   it('works it out once for a backup from before it was stored', () => {
-    const old = entry({ active: false, updatedAt: '2026-10-20T12:00:00.000Z' });
+    const old = entry({ active: false, updatedAt: new Date(2026, 9, 20, 12).toISOString() });
     const json = JSON.stringify({ ...createBackup({ ...data, entries: [old] }, 'NOW'), version: 2 });
     expect(parseBackup(json)).toMatchObject({ ok: true, data: { entries: [{ ...old, pausedOn: '2026-10-20' }] } });
   });

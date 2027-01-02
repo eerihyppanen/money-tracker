@@ -64,9 +64,8 @@ export interface Repository {
   ): Promise<number | null>;
 
   /**
-   * Brings stored entries up to date: moves every passed due date forward (see `rollForward`) and
-   * stores the pause day of entries paused by older versions (see `pausedDay`), so it can't shift
-   * later with the time zone. Runs as one transaction that changes only those fields, so it can
+   * Brings stored entries up to date (see `caughtUp`): passed due dates move forward, and entries
+   * paused by older versions get their pause day, so it can't shift later with the time zone. Runs as one transaction that changes only those fields, so it can
    * never undo an edit or a delete made at the same time. Automatic, not a person's change: it
    * leaves the change number alone.
    */

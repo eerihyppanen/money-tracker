@@ -62,7 +62,7 @@ describe('entries paused by older versions', () => {
   it('get the day they were paused stored, once and for all', async () => {
     const repo = createDexieRepository('pause-days');
     await repo.init();
-    const paused = { ...rent, active: false, updatedAt: '2026-10-20T12:00:00.000Z' };
+    const paused = { ...rent, active: false, updatedAt: new Date(2026, 9, 20, 12).toISOString() };
     await repo.putEntries([
       { ...paused, id: 'old' },
       { ...paused, id: 'unreadable', updatedAt: 'long ago' },
