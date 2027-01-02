@@ -5,7 +5,10 @@ import { OTHER_CATEGORY_ID } from '../domain/types';
 import { couldnt } from './couldnt';
 import { useUndo } from './undoContext';
 
-/** Loading and removing the example entries; real entries are never touched. */
+/**
+ * Loading and removing the example entries; real entries are never touched. Used once, by the
+ * layout, which shares it with its pages: the demo link's failure then shows on the overview.
+ */
 export function useSampleData() {
   const { entries, categories, today, restore, deleteEntries, isLatestWrite } = useData();
   const showUndo = useUndo();
@@ -14,6 +17,7 @@ export function useSampleData() {
   /** Why the last load or removal didn't go through. */
   const [failure, setFailure] = useState<string | null>(null);
 
+  /** Whether the example entries were loaded. */
   const load = async () => {
     setFailure(null);
     // Categories may have been renamed or deleted; anything unknown goes to Other.
@@ -23,8 +27,10 @@ export function useSampleData() {
     );
     try {
       await restore({ entries: loaded });
+      return true;
     } catch {
       setFailure(couldnt('load the sample data'));
+      return false;
     }
   };
 
@@ -48,3 +54,5 @@ export function useSampleData() {
 
   return { hasSample: samples.length > 0, failure, load, remove };
 }
+
+export type SampleData = ReturnType<typeof useSampleData>;

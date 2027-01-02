@@ -144,6 +144,12 @@ describe('the day of a pause in backups', () => {
     expect(restored(paused)).toMatchObject({ ok: true, data: { entries: [paused] } });
   });
 
+  it('works it out once for a backup from before it was stored', () => {
+    const old = entry({ active: false, updatedAt: '2026-10-20T12:00:00.000Z' });
+    const json = JSON.stringify({ ...createBackup({ ...data, entries: [old] }, 'NOW'), version: 2 });
+    expect(parseBackup(json)).toMatchObject({ ok: true, data: { entries: [{ ...old, pausedOn: '2026-10-20' }] } });
+  });
+
   it('keeps a day that is not known', () => {
     const paused = entry({ active: false, pausedOn: null });
     expect(restored(paused)).toMatchObject({ ok: true, data: { entries: [paused] } });

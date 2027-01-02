@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useData } from '../data/dataContext';
 import { CalendarIcon, ListIcon, OverviewIcon, PlusIcon, SettingsIcon } from './components/icons';
 import { SampleLink } from './SampleLink';
+import { useSampleData } from './useSampleData';
 
 const NAV = [
   { to: '/', label: 'Overview', Icon: OverviewIcon, end: true },
@@ -13,6 +14,7 @@ const NAV = [
 
 export function Layout() {
   const { loading, error } = useData();
+  const sample = useSampleData();
   const { pathname } = useLocation();
   // No floating add button where it would only cover things: the form itself and Settings.
   const showAddButton = !pathname.startsWith('/entry') && pathname !== '/settings';
@@ -24,7 +26,7 @@ export function Layout() {
 
   return (
     <>
-      <SampleLink />
+      <SampleLink load={sample.load} />
       <div className="min-h-dvh md:flex">
         {/* Sidebar on wide screens */}
         <aside className="hidden md:flex md:w-60 md:shrink-0 md:flex-col md:gap-6 md:border-r md:border-line md:px-4 md:py-6 md:sticky md:top-0 md:h-dvh">
@@ -62,7 +64,7 @@ export function Layout() {
               mode and has storage enabled.
             </p>
           ) : loading ? null : (
-            <Outlet />
+            <Outlet context={sample} />
           )}
         </main>
 

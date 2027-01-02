@@ -1,7 +1,7 @@
 /** JSON backups, CSV export and category-name rules. Pure functions, no storage. */
 import { daysBetween, isValidISO } from './dates';
 import { formatAmountInput, formatDate } from './format';
-import { currentAmount, monthlyEquivalent, nextPayment, yearlyEquivalent } from './schedule';
+import { currentAmount, monthlyEquivalent, nextPayment, pausedDay, yearlyEquivalent } from './schedule';
 import {
   DEFAULT_CATEGORIES,
   FREQUENCIES,
@@ -96,7 +96,8 @@ function cleanEntry(e: Raw): Entry {
     updatedAt: e.updatedAt as string,
   };
   if (e.endDate !== undefined) entry.endDate = e.endDate as string;
-  if (e.pausedOn !== undefined && !entry.active) entry.pausedOn = e.pausedOn as string | null;
+  // Files from before it was stored get it here, once, so it doesn't depend on where it's read later.
+  if (!entry.active) entry.pausedOn = pausedDay({ ...entry, pausedOn: e.pausedOn as string | null | undefined });
   if (e.notes !== undefined) entry.notes = e.notes as string;
   // A one-time entry has just one payment, so a price history means nothing there.
   if (e.earlierPrices !== undefined && e.frequency !== 'one-time') {

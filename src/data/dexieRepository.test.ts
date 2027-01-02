@@ -25,13 +25,13 @@ const rent: Entry = {
   updatedAt: '2025-01-01T00:00:00.000Z',
 };
 
-describe('advanceDueDates', () => {
+describe('catchUp', () => {
   it('moves passed due dates forward and leaves everything else alone', async () => {
     const repo = await freshRepository();
     const future = { ...rent, id: 'gym', nextDueDate: '2026-12-05', anchorDay: 5 };
     await repo.putEntries([rent, future]);
 
-    await repo.advanceDueDates('2026-11-11');
+    await repo.catchUp('2026-11-11');
 
     const byId = Object.fromEntries((await repo.listEntries()).map((e) => [e.id, e]));
     expect(byId.rent).toEqual({ ...rent, nextDueDate: '2026-12-01' });
@@ -43,7 +43,7 @@ describe('advanceDueDates', () => {
     await repo.putEntry(rent);
 
     // The user saves a new amount while the automatic update is running.
-    await Promise.all([repo.advanceDueDates('2026-11-11'), repo.putEntry({ ...rent, amountCents: 100000 })]);
+    await Promise.all([repo.catchUp('2026-11-11'), repo.putEntry({ ...rent, amountCents: 100000 })]);
 
     expect((await repo.listEntries())[0].amountCents).toBe(100000);
   });
@@ -52,9 +52,33 @@ describe('advanceDueDates', () => {
     const repo = await freshRepository();
     await repo.putEntry(rent);
 
-    await Promise.all([repo.advanceDueDates('2026-11-11'), repo.deleteEntry('rent')]);
+    await Promise.all([repo.catchUp('2026-11-11'), repo.deleteEntry('rent')]);
 
     expect(await repo.listEntries()).toEqual([]);
+  });
+});
+
+describe('entries paused by older versions', () => {
+  it('get the day they were paused stored, once and for all', async () => {
+    const repo = createDexieRepository('pause-days');
+    await repo.init();
+    const paused = { ...rent, active: false, updatedAt: '2026-10-20T12:00:00.000Z' };
+    await repo.putEntries([
+      { ...paused, id: 'old' },
+      { ...paused, id: 'unreadable', updatedAt: 'long ago' },
+      { ...paused, id: 'known', pausedOn: '2026-09-01' },
+      { ...rent, id: 'active' },
+    ]);
+    const before = await repo.putEntry(rent);
+    await repo.catchUp('2026-11-11');
+
+    const days = new Map((await repo.listEntries()).map((e) => [e.id, e.pausedOn]));
+    expect(days.get('old')).toBe('2026-10-20');
+    expect(days.get('unreadable')).toBeNull();
+    expect(days.get('known')).toBe('2026-09-01');
+    expect(days.get('active')).toBeUndefined();
+    // Automatic, so it never makes an Undo stale.
+    expect(await repo.putEntry(rent)).toBe(before + 1);
   });
 });
 
@@ -170,7 +194,7 @@ describe('change numbers', () => {
     const repo = await freshRepository();
     const first = await repo.putEntry(rent);
     expect(await repo.putCategory({ id: 'pets', name: 'Pets', isDefault: false })).toBe(first + 1);
-    await repo.advanceDueDates('2026-11-11');
+    await repo.catchUp('2026-11-11');
     expect((await repo.deleteEntry('rent')).change).toBe(first + 2);
   });
 

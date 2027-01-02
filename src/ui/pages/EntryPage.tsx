@@ -22,6 +22,7 @@ import { FREQUENCIES, FREQUENCY_LABELS, type Entry, type ISODate } from '../../d
 import { Field, inputClass, Segmented } from '../components/form';
 import { PageHeader } from '../components/PageHeader';
 import { EarlierPrices, PriceChangeFields } from '../components/PriceFields';
+import { Problem } from '../components/Problem';
 import { couldnt } from '../couldnt';
 import { useUndo } from '../undoContext';
 
@@ -361,12 +362,9 @@ function EntryForm({ original, onDeleting }: { original?: Entry; onDeleting: (bu
         className="sticky z-10 -mx-4 mt-8 flex flex-wrap gap-3 bg-bg/95 px-4 py-3 backdrop-blur md:static md:mx-0 md:bg-transparent md:px-0"
         style={{ bottom: 'calc(env(safe-area-inset-bottom) + 64px)' }}
       >
-        {/* In the bar with the buttons, which is always on screen on a phone. */}
-        {failure && (
-          <p role="alert" className="w-full text-expense">
-            {failure}
-          </p>
-        )}
+        {/* In the bar with the buttons, which is always on screen on a phone. On a wider screen it
+            may not be, e.g. after saving with Enter, so the message scrolls into view. */}
+        {failure && <Problem className="w-full">{failure}</Problem>}
         {original && (
           <button
             type="button"

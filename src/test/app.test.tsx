@@ -680,6 +680,42 @@ describe('when the device cannot store a change', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't remove the sample data. Nothing was changed.");
   });
 
+  it('says so when the demo link cannot load the sample data, and the button still can', async () => {
+    failOnce('restoreMissing');
+    const user = await openApp('#/list?sample');
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load the sample data. Nothing was changed.");
+    expect(window.location.hash).toBe('#/');
+
+    await user.click(screen.getByRole('button', { name: 'Try with sample data' }));
+    expect(await screen.findByText("You're looking at sample data.")).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('scrolls to the message when an entry is saved with Enter', async () => {
+    await repository.putEntry(entry({}));
+    const shown: Element[] = [];
+    // jsdom doesn't have it.
+    Element.prototype.scrollIntoView = function () {
+      shown.push(this);
+    };
+    try {
+      const user = await openApp('#/entry/rent');
+      failOnce('putEntry');
+      await user.type(screen.getByLabelText('Name'), '{Enter}');
+      expect(shown).toContain(await screen.findByRole('alert'));
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
+  it('still opens, with the right dates, when passed due dates cannot be stored', async () => {
+    await repository.putEntry(entry({ nextDueDate: '2026-11-01' }));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(repository, 'catchUp').mockRejectedValueOnce(full());
+    await openApp('#/list');
+    expect(text((await screen.findByText('Rent')).closest('a')!)).toContain('Next 1.12.2026');
+  });
+
   it('brings a deleted entry back on the second try when the first Undo fails', async () => {
     await repository.putEntry(entry({}));
     const user = await openApp('#/entry/rent');

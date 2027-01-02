@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useOutletContext } from 'react-router-dom';
 import { useData } from '../../data/dataContext';
 import { backupReminder } from '../../domain/backup';
 import { isSample } from '../../domain/sample';
@@ -12,10 +12,11 @@ import { Problem } from '../components/Problem';
 import { SectionTitle } from '../components/SectionTitle';
 import { MonthStrip } from '../overview/MonthStrip';
 import { useBackup } from '../useBackup';
-import { useSampleData } from '../useSampleData';
+import type { SampleData } from '../useSampleData';
 
 export function OverviewPage() {
   const { entries, today } = useData();
+  const sample = useOutletContext<SampleData>();
   const progress = monthProgress(entries, today);
   const charges = upcoming(entries, today);
   const dueCents = charges.filter((c) => c.entry.type === 'expense').reduce((s, c) => s + c.amountCents, 0);
@@ -25,10 +26,10 @@ export function OverviewPage() {
       <PageHeader title={formatMonth(progress.year, progress.month)} />
 
       {entries.length === 0 ? (
-        <Welcome />
+        <Welcome {...sample} />
       ) : (
         <div className="flex flex-col gap-10">
-          {entries.some(isSample) ? <SampleNotice /> : <BackupReminder />}
+          {entries.some(isSample) ? <SampleNotice {...sample} /> : <BackupReminder />}
           <MonthStrip
             progress={progress}
             caption={
@@ -130,8 +131,7 @@ function BackupReminder() {
 }
 
 /** Shown instead of the backup reminder while the example entries are loaded. */
-function SampleNotice() {
-  const { failure, remove } = useSampleData();
+function SampleNotice({ failure, remove }: SampleData) {
   return (
     <div className="-mt-4 -mb-6 text-sm text-muted">
       <p className="flex items-center justify-between gap-3">
@@ -145,8 +145,7 @@ function SampleNotice() {
   );
 }
 
-function Welcome() {
-  const { failure, load } = useSampleData();
+function Welcome({ failure, load }: SampleData) {
   return (
     <div className="rounded-2xl border border-dashed border-line px-6 py-10">
       <p className="text-xl font-semibold tracking-tight">See what's left over each month</p>

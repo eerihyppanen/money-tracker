@@ -54,8 +54,8 @@ export interface Entry {
   active: boolean;
   /**
    * The day it was paused, while it is: payments up to and including that day still count. Null when
-   * that day is not known, so none do. Entries paused by older versions don't have it; use
-   * `pausedDay`. Turning the entry back on moves the paused time to `skipped`.
+   * that day is not known, so none do. Entries paused by older versions get it when the app
+   * opens; read it with `pausedDay`. Turning the entry back on moves the paused time to `skipped`.
    */
   pausedOn?: ISODate | null;
   notes?: string;

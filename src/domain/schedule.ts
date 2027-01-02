@@ -157,7 +157,9 @@ export function occurrencesInRange(entry: Entry, from: ISODate, to: ISODate): Ch
 /**
  * The day a paused entry was paused. Older versions didn't store it, so for entries they paused it
  * is the day of the last save, which is when the pause was set unless something else was edited
- * after it. Null when the entry isn't paused, or when that day can't be read either.
+ * after it. That day depends on the time zone, so it is worked out once and stored, when the app
+ * opens (`Repository.catchUp`) or a backup is read. Null when the entry isn't paused, or when that
+ * day can't be read either.
  */
 export function pausedDay(entry: Entry): ISODate | null {
   if (entry.active) return null;

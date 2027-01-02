@@ -51,13 +51,18 @@ export function DataProvider({ children, onWrite }: { children: ReactNode; onWri
   const refreshCount = useRef(0);
   const shownRefresh = useRef(0);
 
-  /** Moves passed due dates forward (in storage, atomically), then reloads everything. */
+  /** Brings stored entries up to date (in storage, atomically), then reloads everything. */
   const refresh = useCallback(async () => {
     const run = ++refreshCount.current;
     const now = todayISO();
     dayRef.current = now;
-    await repository.advanceDueDates(now);
-    const stored = await repository.listEntries();
+    try {
+      await repository.catchUp(now);
+    } catch (error) {
+      // E.g. no space left. Everything can still be shown: due dates are moved on below as well.
+      console.error('Could not store the updated due dates.', error);
+    }
+    const stored = (await repository.listEntries()).map((e) => rollForward(e, now));
     const storedCategories = await repository.listCategories();
     if (run < shownRefresh.current) return;
     shownRefresh.current = run;

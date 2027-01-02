@@ -64,9 +64,11 @@ export interface Repository {
   ): Promise<number | null>;
 
   /**
-   * Moves every passed due date forward (see `rollForward`). Runs as one transaction that
-   * changes only due dates, so it can never undo an edit or a delete made at the same time.
-   * Automatic, not a person's change: it leaves the change number alone.
+   * Brings stored entries up to date: moves every passed due date forward (see `rollForward`) and
+   * stores the pause day of entries paused by older versions (see `pausedDay`), so it can't shift
+   * later with the time zone. Runs as one transaction that changes only those fields, so it can
+   * never undo an edit or a delete made at the same time. Automatic, not a person's change: it
+   * leaves the change number alone.
    */
-  advanceDueDates(today: ISODate): Promise<void>;
+  catchUp(today: ISODate): Promise<void>;
 }
